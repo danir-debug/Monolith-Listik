@@ -1,0 +1,643 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- /admins/{adminUid} (Managed in Firebase Console only) ----------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isSignedIn() && request.auth.uid == adminUid;
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // ---------- Shared Helpers ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        ('email' in request.auth.token && request.auth.token.email is string && request.auth.token.email.lower() in ['oobilgo180@gmail.com', 'danilaoponner@gmail.com'])
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidDiscordHandle(handle) {
+      return handle is string
+        && handle.size() >= 3
+        && handle.size() <= 33
+        && handle.matches('^@[a-z0-9_.]{2,32}$');
+    }
+
+    function isValidHandleKey(key) {
+      return key is string
+        && key.size() >= 2
+        && key.size() <= 64
+        && key.matches('^[a-z0-9_]{2,64}$');
+    }
+
+    function isOptionalUrl(url) {
+      return url is string && (url.size() == 0 || (url.size() >= 8 && url.size() <= 500 && url.matches('^https?://.+')));
+    }
+
+    function isRequiredUrl(url) {
+      return url is string && url.size() >= 8 && url.size() <= 500 && url.matches('^https?://.+');
+    }
+
+    function isValidPhotoUrl(url) {
+      return url is string && (
+        url.size() == 0
+        || (url.size() <= 500 && url.matches('^https?://.+'))
+        || (url.size() <= 30000 && url.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    function isValidYoutubeUrl(url) {
+      return url is string && (
+        url.size() == 0
+        || (
+          url.size() >= 8
+          && url.size() <= 500
+          && url.matches('^https?://([a-zA-Z0-9-]+\\.)?(youtube\\.com|youtu\\.be)(/.*)?$')
+        )
+      );
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'discordHandle',
+          'discordHandleKey',
+          'gdUsername',
+          'bio',
+          'points',
+          'completionsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'discordHandle',
+          'discordHandleKey',
+          'gdUsername',
+          'bio',
+          'youtubeUrl',
+          'points',
+          'completionsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && isValidPhotoUrl(data.photoURL)
+        && isValidDiscordHandle(data.discordHandle)
+        && isValidHandleKey(data.discordHandleKey)
+        && data.gdUsername is string && data.gdUsername.size() <= 32 && data.gdUsername.matches('^[a-zA-Z0-9 _\\-]{0,32}$')
+        && data.bio is string && data.bio.size() <= 240
+        && (!('youtubeUrl' in data) || isValidYoutubeUrl(data.youtubeUrl))
+        && data.points is number && data.points >= 0 && data.points <= 1000000
+        && data.completionsCount is number && data.completionsCount >= 0 && data.completionsCount <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'photoURL',
+          'discordHandle',
+          'gdUsername',
+          'bio',
+          'points',
+          'completionsCount',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoURL',
+          'discordHandle',
+          'gdUsername',
+          'bio',
+          'youtubeUrl',
+          'points',
+          'completionsCount',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && isValidPhotoUrl(data.photoURL)
+        && isValidDiscordHandle(data.discordHandle)
+        && data.gdUsername is string && data.gdUsername.size() <= 32 && data.gdUsername.matches('^[a-zA-Z0-9 _\\-]{0,32}$')
+        && data.bio is string && data.bio.size() <= 240
+        && (!('youtubeUrl' in data) || isValidYoutubeUrl(data.youtubeUrl))
+        && data.points is number && data.points >= 0 && data.points <= 1000000
+        && data.completionsCount is number && data.completionsCount >= 0 && data.completionsCount <= 10000
+        && data.isPublic is bool && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiscordReservation(data) {
+      return data.keys().hasAll(['uid', 'discordHandle', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'discordHandle', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidDiscordHandle(data.discordHandle)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLevel(data) {
+      return data.keys().hasAll([
+          'position',
+          'name',
+          'creator',
+          'verifier',
+          'gdLevelId',
+          'videoUrl',
+          'showcaseUrl',
+          'tier',
+          'points',
+          'lengthSeconds',
+          'hasEndArt',
+          'endArtSafe',
+          'isPublished',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'position',
+          'name',
+          'creator',
+          'verifier',
+          'gdLevelId',
+          'videoUrl',
+          'showcaseUrl',
+          'tier',
+          'points',
+          'lengthSeconds',
+          'hasEndArt',
+          'endArtSafe',
+          'isPublished',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.position is number && data.position >= 1 && data.position <= 5000
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.creator is string && data.creator.size() >= 1 && data.creator.size() <= 50
+        && data.verifier is string && data.verifier.size() >= 1 && data.verifier.size() <= 50
+        && data.gdLevelId is string && data.gdLevelId.size() >= 1 && data.gdLevelId.size() <= 20 && data.gdLevelId.matches('^[0-9]{1,20}$')
+        && isOptionalUrl(data.videoUrl)
+        && isOptionalUrl(data.showcaseUrl)
+        && data.tier is string && data.tier in ['main', 'extended', 'legacy']
+        && data.points is number && data.points >= 0 && data.points <= 10000
+        && data.lengthSeconds is number && data.lengthSeconds > 0 && data.lengthSeconds <= 600
+        && data.hasEndArt is bool
+        && data.endArtSafe is bool
+        && (data.lengthSeconds <= 8 || (data.hasEndArt == true && data.endArtSafe == true))
+        && (!data.hasEndArt || data.endArtSafe == true)
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecord(data) {
+      return data.keys().hasAll([
+          'uid',
+          'playerName',
+          'discordHandle',
+          'levelId',
+          'levelName',
+          'levelPoints',
+          'videoUrl',
+          'enjoyment',
+          'suggestedPosition',
+          'proofChecklistConfirmed',
+          'notes',
+          'status',
+          'reviewerNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'playerName',
+          'discordHandle',
+          'levelId',
+          'levelName',
+          'levelPoints',
+          'videoUrl',
+          'enjoyment',
+          'suggestedPosition',
+          'proofChecklistConfirmed',
+          'notes',
+          'status',
+          'reviewerNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 60
+        && isValidDiscordHandle(data.discordHandle)
+        && isValidId(data.levelId)
+        && data.levelName is string && data.levelName.size() >= 1 && data.levelName.size() <= 80
+        && data.levelPoints is number && data.levelPoints >= 0 && data.levelPoints <= 10000
+        && isRequiredUrl(data.videoUrl)
+        && data.enjoyment is number && data.enjoyment >= 1 && data.enjoyment <= 10
+        && data.suggestedPosition is number && data.suggestedPosition >= 1 && data.suggestedPosition <= 5000
+        && data.proofChecklistConfirmed is bool && data.proofChecklistConfirmed == true
+        && data.notes is string && data.notes.size() <= 300
+        && data.status is string && data.status in ['pending', 'approved', 'rejected']
+        && data.reviewerNote is string && data.reviewerNote.size() <= 300
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLevelSubmission(data) {
+      return data.keys().hasAll([
+          'uid',
+          'submitterName',
+          'discordHandle',
+          'name',
+          'creator',
+          'verifier',
+          'gdLevelId',
+          'suggestedPosition',
+          'showcaseUrl',
+          'verificationUrl',
+          'lengthSeconds',
+          'hasEndArt',
+          'endArtSafe',
+          'status',
+          'reviewerNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'submitterName',
+          'discordHandle',
+          'name',
+          'creator',
+          'verifier',
+          'gdLevelId',
+          'suggestedPosition',
+          'showcaseUrl',
+          'verificationUrl',
+          'lengthSeconds',
+          'hasEndArt',
+          'endArtSafe',
+          'status',
+          'reviewerNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.submitterName is string && data.submitterName.size() >= 1 && data.submitterName.size() <= 60
+        && isValidDiscordHandle(data.discordHandle)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.creator is string && data.creator.size() >= 1 && data.creator.size() <= 50
+        && data.verifier is string && data.verifier.size() >= 1 && data.verifier.size() <= 50
+        && data.gdLevelId is string && data.gdLevelId.size() >= 1 && data.gdLevelId.size() <= 20 && data.gdLevelId.matches('^[0-9]{1,20}$')
+        && data.suggestedPosition is number && data.suggestedPosition >= 1 && data.suggestedPosition <= 5000
+        && isRequiredUrl(data.showcaseUrl)
+        && isRequiredUrl(data.verificationUrl)
+        && data.lengthSeconds is number && data.lengthSeconds > 0 && data.lengthSeconds <= 600
+        && data.hasEndArt is bool
+        && data.endArtSafe is bool
+        && (data.lengthSeconds <= 8 || (data.hasEndArt == true && data.endArtSafe == true))
+        && (!data.hasEndArt || data.endArtSafe == true)
+        && data.status is string && data.status in ['pending', 'approved', 'rejected']
+        && data.reviewerNote is string && data.reviewerNote.size() <= 300
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'scope',
+          'recipientUid',
+          'kind',
+          'title',
+          'body',
+          'read',
+          'createdBy',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'scope',
+          'recipientUid',
+          'kind',
+          'title',
+          'body',
+          'read',
+          'createdBy',
+          'createdAt'
+        ])
+        && data.scope is string && data.scope in ['global', 'personal']
+        && isValidId(data.recipientUid)
+        && ((data.scope == 'global' && data.recipientUid == 'all') || (data.scope == 'personal' && data.recipientUid != 'all'))
+        && data.kind is string && data.kind in [
+          'level_added',
+          'level_deleted',
+          'submission_approved',
+          'submission_rejected',
+          'submission_deleted',
+          'record_approved',
+          'record_rejected',
+          'announcement'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() <= 400
+        && data.read is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (Private PII) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().points == 0
+        && incoming().completionsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/leaderboard_public/$(userId))
+        && getAfter(/databases/$(database)/documents/leaderboard_public/$(userId)).data.discordHandle == incoming().discordHandle
+        && existsAfter(/databases/$(database)/documents/discord_handles/$(incoming().discordHandleKey))
+        && getAfter(/databases/$(database)/documents/discord_handles/$(incoming().discordHandleKey)).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/discord_handles/$(incoming().discordHandleKey)).data.discordHandle == incoming().discordHandle;
+
+      allow update: if isValidId(userId)
+        && isValidUser(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completionsCount', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().createdAt == existing().createdAt
+            && incoming().points == existing().points
+            && incoming().completionsCount == existing().completionsCount
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'discordHandle', 'discordHandleKey', 'gdUsername', 'bio', 'youtubeUrl', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/leaderboard_public/$(userId))
+            && getAfter(/databases/$(database)/documents/leaderboard_public/$(userId)).data.discordHandle == incoming().discordHandle
+            && existsAfter(/databases/$(database)/documents/discord_handles/$(incoming().discordHandleKey))
+            && getAfter(/databases/$(database)/documents/discord_handles/$(incoming().discordHandleKey)).data.uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/discord_handles/$(incoming().discordHandleKey)).data.discordHandle == incoming().discordHandle
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------- /leaderboard_public/{userId} (Public non-PII) ----------
+    match /leaderboard_public/{userId} {
+      allow get: if isValidId(userId) && resource.data.isPublic == true;
+      allow list: if resource.data.isPublic == true;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().points == 0
+        && incoming().completionsCount == 0
+        && incoming().isPublic == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(userId))
+        && getAfter(/databases/$(database)/documents/users/$(userId)).data.discordHandle == incoming().discordHandle;
+
+      allow update: if isValidId(userId)
+        && isValidLeaderboardEntry(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completionsCount', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().points == existing().points
+            && incoming().completionsCount == existing().completionsCount
+            && incoming().isPublic == existing().isPublic
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'discordHandle', 'gdUsername', 'bio', 'youtubeUrl', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/users/$(userId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.discordHandle == incoming().discordHandle
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------- /discord_handles/{handleKey} (Uniqueness Lock) ----------
+    match /discord_handles/{handleKey} {
+      allow get: if isValidId(handleKey) && isSignedIn();
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(handleKey)
+        && isValidDiscordReservation(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.discordHandle == incoming().discordHandle
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.discordHandleKey == handleKey;
+
+      allow update: if false;
+
+      allow delete: if isValidId(handleKey)
+        && isVerifiedUser()
+        && existing().uid == request.auth.uid
+        && (
+          !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+          || getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.discordHandleKey != handleKey
+        );
+    }
+
+    // ---------- /levels/{levelId} (Geometry Dash Challenge List) ----------
+    match /levels/{levelId} {
+      allow get: if isValidId(levelId) && (resource.data.isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(levelId)
+        && isValidLevel(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(levelId)
+        && isValidLevel(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'position',
+          'name',
+          'creator',
+          'verifier',
+          'gdLevelId',
+          'videoUrl',
+          'showcaseUrl',
+          'tier',
+          'points',
+          'lengthSeconds',
+          'hasEndArt',
+          'endArtSafe',
+          'isPublished',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(levelId);
+    }
+
+    // ---------- /records/{recordId} (Completion Submissions & Admin Review) ----------
+    match /records/{recordId} {
+      allow get: if isValidId(recordId) && (isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(recordId)
+        && isValidRecord(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().reviewerNote == ''
+        && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && incoming().discordHandle == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.discordHandle
+        && exists(/databases/$(database)/documents/levels/$(incoming().levelId))
+        && incoming().levelName == get(/databases/$(database)/documents/levels/$(incoming().levelId)).data.name
+        && incoming().levelPoints == get(/databases/$(database)/documents/levels/$(incoming().levelId)).data.points;
+
+      allow update: if isAdmin()
+        && isValidId(recordId)
+        && isValidRecord(incoming())
+        && incoming().uid == existing().uid
+        && incoming().levelId == existing().levelId
+        && incoming().createdAt == existing().createdAt
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerNote', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    // ---------- /level_submissions/{submissionId} (Submit Level Queue) ----------
+    match /level_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidLevelSubmission(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().reviewerNote == ''
+        && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && incoming().discordHandle == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.discordHandle;
+
+      allow update: if isAdmin()
+        && isValidId(submissionId)
+        && isValidLevelSubmission(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerNote', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(submissionId);
+    }
+
+    // ---------- /notifications/{notificationId} (Announcements & Personal Feed) ----------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        resource.data.scope == 'global'
+        || isAdmin()
+        || (isVerifiedUser() && resource.data.recipientUid == request.auth.uid)
+      );
+      allow list: if resource.data.scope == 'global'
+        || isAdmin()
+        || (isVerifiedUser() && resource.data.recipientUid == request.auth.uid);
+
+      allow create: if isAdmin()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(notificationId)
+        && isVerifiedUser()
+        && existing().scope == 'personal'
+        && existing().recipientUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && incoming().read is bool;
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+  }
+}

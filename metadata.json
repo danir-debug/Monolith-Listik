@@ -1,0 +1,6 @@
+{
+  "name": "Monolith List",
+  "description": "Чёрно-белый лист для Geometry Dash с лидербордом игроков, профилями, входом через Google и обязательной привязкой Discord @username.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

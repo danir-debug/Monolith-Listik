@@ -1,0 +1,393 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated player profile storing email and linked Discord handle.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 30000
+        },
+        "discordHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 33,
+          "pattern": "^@[a-z0-9_.]{2,32}$"
+        },
+        "discordHandleKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_]{2,64}$"
+        },
+        "gdUsername": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9 _\\-]{0,32}$"
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "youtubeUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^$|^https?://([a-zA-Z0-9-]+\\.)?(youtube\\.com|youtu\\.be)(/.*)?$"
+        },
+        "points": {
+          "type": "number"
+        },
+        "completionsCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "discordHandle",
+        "discordHandleKey",
+        "gdUsername",
+        "bio",
+        "points",
+        "completionsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII leaderboard record synchronized with UserProfile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 30000
+        },
+        "discordHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 33,
+          "pattern": "^@[a-z0-9_.]{2,32}$"
+        },
+        "gdUsername": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9 _\\-]{0,32}$"
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "youtubeUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^$|^https?://([a-zA-Z0-9-]+\\.)?(youtube\\.com|youtu\\.be)(/.*)?$"
+        },
+        "points": {
+          "type": "number"
+        },
+        "completionsCount": {
+          "type": "number"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "discordHandle",
+        "gdUsername",
+        "bio",
+        "points",
+        "completionsCount",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiscordHandleReservation": {
+      "title": "DiscordHandleReservation",
+      "description": "Uniqueness reservation mapping encoded Discord handle key to owning UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "discordHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 33,
+          "pattern": "^@[a-z0-9_.]{2,32}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "discordHandle",
+        "createdAt"
+      ]
+    },
+    "ListLevel": {
+      "title": "ListLevel",
+      "description": "Geometry Dash challenge entry obeying 8-second and End Art safety rules.",
+      "type": "object",
+      "properties": {
+        "position": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "creator": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "verifier": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "gdLevelId": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[0-9]{1,20}$" },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "showcaseUrl": { "type": "string", "maxLength": 500 },
+        "tier": { "type": "string", "enum": ["main", "extended", "legacy"] },
+        "points": { "type": "number" },
+        "lengthSeconds": { "type": "number" },
+        "hasEndArt": { "type": "boolean" },
+        "endArtSafe": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "position",
+        "name",
+        "creator",
+        "verifier",
+        "gdLevelId",
+        "videoUrl",
+        "showcaseUrl",
+        "tier",
+        "points",
+        "lengthSeconds",
+        "hasEndArt",
+        "endArtSafe",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CompletionRecord": {
+      "title": "CompletionRecord",
+      "description": "Player completion submission with enjoyment rating, suggested position, and proof confirmation.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "discordHandle": { "type": "string", "minLength": 3, "maxLength": 33, "pattern": "^@[a-z0-9_.]{2,32}$" },
+        "levelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "levelName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "levelPoints": { "type": "number" },
+        "videoUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "enjoyment": { "type": "number" },
+        "suggestedPosition": { "type": "number" },
+        "proofChecklistConfirmed": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewerNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "playerName",
+        "discordHandle",
+        "levelId",
+        "levelName",
+        "levelPoints",
+        "videoUrl",
+        "enjoyment",
+        "suggestedPosition",
+        "proofChecklistConfirmed",
+        "notes",
+        "status",
+        "reviewerNote",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Console-managed admin allowlist document granting Admin Panel permissions.",
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": "string",
+          "maxLength": 100
+        }
+      }
+    },
+    "LevelSubmission": {
+      "title": "LevelSubmission",
+      "description": "Player-submitted challenge waiting for admin review before being placed on the list.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submitterName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "discordHandle": { "type": "string", "minLength": 3, "maxLength": 33, "pattern": "^@[a-z0-9_.]{2,32}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "creator": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "verifier": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "gdLevelId": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[0-9]{1,20}$" },
+        "suggestedPosition": { "type": "number" },
+        "showcaseUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "verificationUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "lengthSeconds": { "type": "number" },
+        "hasEndArt": { "type": "boolean" },
+        "endArtSafe": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewerNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "submitterName",
+        "discordHandle",
+        "name",
+        "creator",
+        "verifier",
+        "gdLevelId",
+        "suggestedPosition",
+        "showcaseUrl",
+        "verificationUrl",
+        "lengthSeconds",
+        "hasEndArt",
+        "endArtSafe",
+        "status",
+        "reviewerNote",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Global announcements and personal player notifications (level added/deleted/reviewed, record reviewed).",
+      "type": "object",
+      "properties": {
+        "scope": { "type": "string", "enum": ["global", "personal"] },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "level_added",
+            "level_deleted",
+            "submission_approved",
+            "submission_rejected",
+            "submission_deleted",
+            "record_approved",
+            "record_rejected",
+            "announcement"
+          ]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "scope",
+        "recipientUid",
+        "kind",
+        "title",
+        "body",
+        "read",
+        "createdBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profile documents containing owner email (owner-only read/write, no list)."
+    },
+    "/leaderboard_public/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII leaderboard entries synced atomically with user profiles."
+    },
+    "/discord_handles/{handleKey}": {
+      "schema": { "$ref": "#/entities/DiscordHandleReservation" },
+      "description": "Unique reservation locks ensuring no two players share the same Discord @handle."
+    },
+    "/levels/{levelId}": {
+      "schema": { "$ref": "#/entities/ListLevel" },
+      "description": "Published Geometry Dash challenges for the List panel (managed by verified admin)."
+    },
+    "/records/{recordId}": {
+      "schema": { "$ref": "#/entities/CompletionRecord" },
+      "description": "Challenge completion submissions pending admin approval or rejection."
+    },
+    "/level_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/LevelSubmission" },
+      "description": "Submitted challenges proposed by players for admin review."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Console-managed admin role allowlist documents."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Global announcements visible to everyone and personal notifications visible only to recipientUid or admin."
+    }
+  }
+}
