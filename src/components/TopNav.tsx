@@ -48,7 +48,7 @@ export function TopNav({
 
   const navItems: { id: PanelTab; label: string }[] = [
     { id: 'list', label: 'Main List' },
-    { id: 'soon', label: 'Soon' },
+    { id: 'open_ver', label: 'Open ver' },
     { id: 'leaderboard', label: isRu ? 'Лидерборд' : 'Leaderboard' },
     ...(isAdmin ? [{ id: 'admin' as PanelTab, label: 'Admin' }] : []),
   ];

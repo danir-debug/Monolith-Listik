@@ -11,8 +11,8 @@ import { DiscordGateModal } from './components/DiscordGateModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { ListPanel } from './components/ListPanel';
+import { OpenVerPanel } from './components/OpenVerPanel';
 import { ProfilePanel } from './components/ProfilePanel';
-import { SoonPanel } from './components/SoonPanel';
 import { SubmitLevelModal } from './components/SubmitLevelModal';
 import { SubmitRecordModal } from './components/SubmitRecordModal';
 import { TopNav } from './components/TopNav';
@@ -27,7 +27,7 @@ import {
   fetchLeaderboardEntries,
   fetchMyLevelSubmissions,
   fetchMyRecords,
-  fetchPendingSoonLevels,
+  fetchOpenVerifications,
   fetchPersonalNotifications,
   fetchPublishedLevels,
   getUserProfile,
@@ -40,6 +40,7 @@ import type {
   LeaderboardEntry,
   LevelSubmission,
   ListLevel,
+  OpenVerification,
   PanelTab,
   UserProfile,
 } from './types/models';
@@ -98,10 +99,9 @@ function MonolithApp() {
   const [levelsLoading, setLevelsLoading] = useState(true);
   const [levelsError, setLevelsError] = useState<string | null>(null);
 
-  const [soonDrafts, setSoonDrafts] = useState<ListLevel[]>([]);
-  const [soonSubmissions, setSoonSubmissions] = useState<LevelSubmission[]>([]);
-  const [soonLoading, setSoonLoading] = useState(true);
-  const [soonError, setSoonError] = useState<string | null>(null);
+  const [openVerifications, setOpenVerifications] = useState<OpenVerification[]>([]);
+  const [openVerLoading, setOpenVerLoading] = useState(true);
+  const [openVerError, setOpenVerError] = useState<string | null>(null);
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
@@ -153,21 +153,20 @@ function MonolithApp() {
     }
   }, [isRu]);
 
-  const loadSoonLevels = useCallback(async () => {
-    setSoonLoading(true);
-    setSoonError(null);
+  const loadOpenVerifications = useCallback(async () => {
+    setOpenVerLoading(true);
+    setOpenVerError(null);
     try {
-      const data = await fetchPendingSoonLevels();
-      setSoonDrafts(data.drafts);
-      setSoonSubmissions(data.submissions);
+      const data = await fetchOpenVerifications();
+      setOpenVerifications(data);
     } catch {
-      setSoonError(
+      setOpenVerError(
         isRu
-          ? 'Не удалось загрузить уровни на проверке.'
-          : 'Failed to load levels pending verification.'
+          ? 'Не удалось загрузить уровни на открытой верификации.'
+          : 'Failed to load open verification levels.'
       );
     } finally {
-      setSoonLoading(false);
+      setOpenVerLoading(false);
     }
   }, [isRu]);
 
@@ -335,10 +334,10 @@ function MonolithApp() {
 
   useEffect(() => {
     void loadLevels();
-    void loadSoonLevels();
+    void loadOpenVerifications();
     void loadLeaderboard();
     void loadNotifications(null, false);
-  }, [loadLevels, loadSoonLevels, loadLeaderboard, loadNotifications]);
+  }, [loadLevels, loadOpenVerifications, loadLeaderboard, loadNotifications]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -500,7 +499,7 @@ function MonolithApp() {
 
   const refreshAfterAdminChange = useCallback(() => {
     void loadLevels();
-    void loadSoonLevels();
+    void loadOpenVerifications();
     void loadLeaderboard();
     void loadNotifications(
       authUser?.uid ?? null,
@@ -515,7 +514,7 @@ function MonolithApp() {
     }
   }, [
     loadLevels,
-    loadSoonLevels,
+    loadOpenVerifications,
     loadLeaderboard,
     loadNotifications,
     loadMyRecords,
@@ -825,16 +824,15 @@ function MonolithApp() {
           />
         )}
 
-        {activeTab === 'soon' && (
-          <SoonPanel
-            drafts={soonDrafts}
-            submissions={soonSubmissions}
-            loading={soonLoading}
-            error={soonError}
-            onRefresh={loadSoonLevels}
-            onSubmitLevel={() => setSubmitLevelModalOpen(true)}
+        {activeTab === 'open_ver' && (
+          <OpenVerPanel
+            items={openVerifications}
+            loading={openVerLoading}
+            error={openVerError}
+            onRefresh={loadOpenVerifications}
             onGoToList={() => setActiveTab('list')}
-            isSignedInAndLinked={Boolean(authUser && profile)}
+            isAdmin={isAdmin}
+            onOpenAdmin={() => setActiveTab('admin')}
           />
         )}
 
@@ -895,10 +893,10 @@ function MonolithApp() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('soon')}
+              onClick={() => setActiveTab('open_ver')}
               className="hover:text-[#f5f5f5] transition-colors cursor-pointer"
             >
-              Soon
+              Open ver
             </button>
             <button
               type="button"
@@ -959,7 +957,6 @@ function MonolithApp() {
           profile={profile}
           onClose={() => setSubmitLevelModalOpen(false)}
           onSubmitted={() => {
-            void loadSoonLevels();
             if (authUser) {
               void loadMySubmissions(authUser.uid);
             }

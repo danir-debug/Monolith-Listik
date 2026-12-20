@@ -21,7 +21,6 @@ export function SubmitLevelModal({
   const [verifier, setVerifier] = useState('');
   const [gdLevelId, setGdLevelId] = useState('');
   const [suggestedPosition, setSuggestedPosition] = useState('1');
-  const [showcaseUrl, setShowcaseUrl] = useState('');
   const [verificationUrl, setVerificationUrl] = useState('');
   const [lengthSeconds, setLengthSeconds] = useState('8');
   const [hasEndArt, setHasEndArt] = useState(false);
@@ -62,7 +61,7 @@ export function SubmitLevelModal({
         verifier,
         gdLevelId,
         suggestedPosition: Number(suggestedPosition),
-        showcaseUrl,
+        showcaseUrl: '',
         verificationUrl,
         lengthSeconds: parsedLength,
         hasEndArt,
@@ -213,22 +212,6 @@ export function SubmitLevelModal({
                   className="w-full h-10 px-3 bg-[#090909] border border-white/20 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
                 />
               </div>
-            </div>
-
-            <div className="space-y-1.5 sm:col-span-2">
-              <label htmlFor="sub-showcase" className="block text-xs text-neutral-300">
-                {isRu ? 'Ссылка на showcase *' : 'Showcase URL *'}
-              </label>
-              <input
-                id="sub-showcase"
-                type="url"
-                maxLength={500}
-                value={showcaseUrl}
-                onChange={(e) => setShowcaseUrl(e.target.value)}
-                placeholder="https://youtube.com/watch?v=..."
-                required
-                className="w-full h-10 px-3.5 bg-[#090909] border border-white/20 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
-              />
             </div>
 
             <div className="space-y-1.5 sm:col-span-2">

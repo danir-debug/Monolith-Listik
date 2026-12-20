@@ -356,7 +356,7 @@ service cloud.firestore {
         && data.verifier is string && data.verifier.size() >= 1 && data.verifier.size() <= 50
         && data.gdLevelId is string && data.gdLevelId.size() >= 1 && data.gdLevelId.size() <= 20 && data.gdLevelId.matches('^[0-9]{1,20}$')
         && data.suggestedPosition is number && data.suggestedPosition >= 1 && data.suggestedPosition <= 5000
-        && isRequiredUrl(data.showcaseUrl)
+        && isOptionalUrl(data.showcaseUrl)
         && isRequiredUrl(data.verificationUrl)
         && data.lengthSeconds is number && data.lengthSeconds > 0 && data.lengthSeconds <= 600
         && data.hasEndArt is bool
@@ -409,6 +409,34 @@ service cloud.firestore {
         && data.read is bool
         && isValidId(data.createdBy)
         && data.createdAt is timestamp;
+    }
+
+    function isValidOpenVerification(data) {
+      return data.keys().hasAll([
+          'name',
+          'gdLevelId',
+          'creator',
+          'isOpen',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'gdLevelId',
+          'creator',
+          'isOpen',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.gdLevelId is string && data.gdLevelId.size() >= 1 && data.gdLevelId.size() <= 20 && data.gdLevelId.matches('^[0-9]{1,20}$')
+        && data.creator is string && data.creator.size() >= 1 && data.creator.size() <= 50
+        && data.isOpen is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // ---------- /users/{userId} (Private PII) ----------
@@ -536,8 +564,8 @@ service cloud.firestore {
 
     // ---------- /levels/{levelId} (Geometry Dash Challenge List) ----------
     match /levels/{levelId} {
-      allow get: if isValidId(levelId) && (resource.data.isPublished == true || resource.data.isPublished == false || isAdmin());
-      allow list: if resource.data.isPublished == true || resource.data.isPublished == false || isAdmin();
+      allow get: if isValidId(levelId) && (resource.data.isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
 
       allow create: if isAdmin()
         && isValidId(levelId)
@@ -605,8 +633,8 @@ service cloud.firestore {
 
     // ---------- /level_submissions/{submissionId} (Submit Level Queue) ----------
     match /level_submissions/{submissionId} {
-      allow get: if isValidId(submissionId) && (resource.data.status == 'pending' || isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid));
-      allow list: if resource.data.status == 'pending' || isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(submissionId) && (isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
 
       allow create: if isVerifiedUser()
         && isValidId(submissionId)
@@ -658,6 +686,30 @@ service cloud.firestore {
         && incoming().read is bool;
 
       allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // ---------- /open_verifications/{openVerId} (Open Verification Queue) ----------
+    match /open_verifications/{openVerId} {
+      allow get: if isValidId(openVerId) && (resource.data.isOpen == true || isAdmin());
+      allow list: if resource.data.isOpen == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(openVerId)
+        && isValidOpenVerification(incoming())
+        && incoming().isOpen == true
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(openVerId)
+        && isValidOpenVerification(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'gdLevelId', 'creator', 'isOpen', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(openVerId);
     }
   }
 }

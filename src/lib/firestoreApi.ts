@@ -20,6 +20,7 @@ import type {
   LevelSubmission,
   ListLevel,
   NotificationKind,
+  OpenVerification,
   RecordStatus,
   UserProfile,
 } from '../types/models';
@@ -398,63 +399,86 @@ export async function fetchPublishedLevels(): Promise<ListLevel[]> {
   }
 }
 
-export interface SoonLevelsData {
-  drafts: ListLevel[];
-  submissions: LevelSubmission[];
+export async function fetchOpenVerifications(): Promise<OpenVerification[]> {
+  const path = 'open_verifications';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isOpen', '==', true),
+      limit(100)
+    );
+    const snapshot = await getDocs(q);
+    const rows = snapshot.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<OpenVerification, 'id'>),
+    }));
+    rows.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+    return rows;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 }
 
-export async function fetchPendingSoonLevels(): Promise<SoonLevelsData> {
+export interface SaveOpenVerificationInput {
+  name: string;
+  gdLevelId: string;
+  creator: string;
+}
+
+export async function saveOpenVerificationAdmin(
+  input: SaveOpenVerificationInput,
+  adminUid: string,
+  existingId?: string
+): Promise<string> {
+  const name = input.name.trim();
+  const gdLevelId = input.gdLevelId.trim();
+  const creator = input.creator.trim();
+
+  if (!name || name.length > 80) {
+    throw new Error('Название: от 1 до 80 символов');
+  }
+  if (!/^[0-9]{1,20}$/.test(gdLevelId)) {
+    throw new Error('ID уровня должен содержать только цифры (1–20)');
+  }
+  if (!creator || creator.length > 50) {
+    throw new Error('Ник создателя: от 1 до 50 символов');
+  }
+
+  const docId = existingId || `ovr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `open_verifications/${docId}`;
+
   try {
-    const [draftSnap, subSnap] = await Promise.all([
-      getDocs(
-        query(collection(db, 'levels'), where('isPublished', '==', false), limit(100))
-      ),
-      getDocs(
-        query(
-          collection(db, 'level_submissions'),
-          where('status', '==', 'pending'),
-          limit(100)
-        )
-      ),
-    ]);
-
-    const drafts = draftSnap.docs.map((d) => {
-      const data = d.data() as Partial<ListLevel>;
-      return {
-        id: d.id,
-        position: data.position ?? 1,
-        name: data.name ?? '',
-        creator: data.creator ?? '',
-        verifier: data.verifier ?? '',
-        gdLevelId: data.gdLevelId ?? '',
-        videoUrl: data.videoUrl ?? '',
-        showcaseUrl: data.showcaseUrl ?? '',
-        tier: data.tier ?? 'main',
-        points: data.points ?? 0,
-        lengthSeconds: data.lengthSeconds ?? 8,
-        hasEndArt: Boolean(data.hasEndArt),
-        endArtSafe: data.endArtSafe !== false,
-        isPublished: false,
-        createdAt: data.createdAt,
-        updatedAt: data.updatedAt,
-      } satisfies ListLevel;
-    });
-    drafts.sort((a, b) => a.position - b.position);
-
-    const submissions = subSnap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<LevelSubmission, 'id'>),
-    }));
-    submissions.sort((a, b) => {
-      if (a.suggestedPosition !== b.suggestedPosition) {
-        return a.suggestedPosition - b.suggestedPosition;
-      }
-      return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
-    });
-
-    return { drafts, submissions };
+    if (existingId) {
+      await updateDoc(doc(db, 'open_verifications', existingId), {
+        name,
+        gdLevelId,
+        creator,
+        isOpen: true,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'open_verifications', docId), {
+        name,
+        gdLevelId,
+        creator,
+        isOpen: true,
+        createdBy: adminUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return docId;
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'level_submissions');
+    handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteOpenVerificationAdmin(id: string): Promise<void> {
+  const path = `open_verifications/${id}`;
+  try {
+    await deleteDoc(doc(db, 'open_verifications', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -862,7 +886,7 @@ export interface SubmitLevelInput {
   verifier: string;
   gdLevelId: string;
   suggestedPosition: number;
-  showcaseUrl: string;
+  showcaseUrl?: string;
   verificationUrl: string;
   lengthSeconds: number;
   hasEndArt: boolean;
@@ -876,7 +900,7 @@ export async function submitLevelForReview(
   const creator = input.creator.trim();
   const verifier = input.verifier.trim();
   const gdLevelId = input.gdLevelId.trim();
-  const showcaseUrl = input.showcaseUrl.trim();
+  const showcaseUrl = (input.showcaseUrl ?? '').trim();
   const verificationUrl = input.verificationUrl.trim();
 
   if (!name || name.length > 80) throw new Error('Название: от 1 до 80 символов');
@@ -888,8 +912,8 @@ export async function submitLevelForReview(
   if (!Number.isFinite(input.suggestedPosition) || input.suggestedPosition < 1 || input.suggestedPosition > 5000) {
     throw new Error('Укажите примерную позицию от 1 до 5000');
   }
-  if (!isValidHttpUrl(showcaseUrl)) {
-    throw new Error('Укажите ссылку на showcase (https://...)');
+  if (showcaseUrl && !isValidHttpUrl(showcaseUrl)) {
+    throw new Error('Ссылка на showcase должна начинаться с http:// или https://');
   }
   if (!isValidHttpUrl(verificationUrl)) {
     throw new Error('Укажите ссылку на верификацию (https://...)');

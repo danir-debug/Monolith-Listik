@@ -1,6 +1,6 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type PanelTab = 'list' | 'soon' | 'leaderboard' | 'profile' | 'admin';
+export type PanelTab = 'list' | 'open_ver' | 'leaderboard' | 'profile' | 'admin';
 
 export type ListTier = 'all' | 'main' | 'extended' | 'legacy';
 
@@ -124,4 +124,15 @@ export interface AppNotification {
   read: boolean;
   createdBy: string;
   createdAt?: Timestamp;
+}
+
+export interface OpenVerification {
+  id: string;
+  name: string;
+  gdLevelId: string;
+  creator: string;
+  isOpen?: boolean;
+  createdBy: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
 }

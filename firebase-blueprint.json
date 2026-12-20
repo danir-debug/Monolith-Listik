@@ -304,7 +304,7 @@
         "verifier": { "type": "string", "minLength": 1, "maxLength": 50 },
         "gdLevelId": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[0-9]{1,20}$" },
         "suggestedPosition": { "type": "number" },
-        "showcaseUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "showcaseUrl": { "type": "string", "maxLength": 500 },
         "verificationUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
         "lengthSeconds": { "type": "number" },
         "hasEndArt": { "type": "boolean" },
@@ -372,6 +372,29 @@
         "createdBy",
         "createdAt"
       ]
+    },
+    "OpenVerification": {
+      "title": "OpenVerification",
+      "description": "Level open for public verification (name, GD Level ID, creator; no verifier assigned yet).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "gdLevelId": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[0-9]{1,20}$" },
+        "creator": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "isOpen": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "gdLevelId",
+        "creator",
+        "isOpen",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -406,6 +429,10 @@
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/AppNotification" },
       "description": "Global announcements visible to everyone and personal notifications visible only to recipientUid or admin."
+    },
+    "/open_verifications/{openVerId}": {
+      "schema": { "$ref": "#/entities/OpenVerification" },
+      "description": "Public list of levels currently open for verification (managed by admin)."
     }
   }
 }

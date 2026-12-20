@@ -20,16 +20,19 @@ import {
   deleteLevelAdmin,
   deleteLevelSubmissionAdmin,
   deleteNotificationAdmin,
+  deleteOpenVerificationAdmin,
   deleteRecordAdmin,
   fetchAllLevelsAdmin,
   fetchAllLevelSubmissionsAdmin,
   fetchAllNotificationsAdmin,
   fetchAllRecordsAdmin,
   fetchLeaderboardEntries,
+  fetchOpenVerifications,
   getLeaderboardEntryAdmin,
   rejectLevelSubmissionAdmin,
   reviewRecordAdmin,
   saveLevelAdmin,
+  saveOpenVerificationAdmin,
   setLeaderboardVisibilityAdmin,
   updatePlayerTitleAdmin,
 } from '../lib/firestoreApi';
@@ -47,6 +50,7 @@ import type {
   LeaderboardEntry,
   LevelSubmission,
   ListLevel,
+  OpenVerification,
   RecordStatus,
 } from '../types/models';
 
@@ -55,7 +59,13 @@ interface AdminPanelProps {
   onDataChanged: () => void;
 }
 
-type AdminSection = 'records' | 'submissions' | 'levels' | 'titles' | 'announcements';
+type AdminSection =
+  | 'records'
+  | 'submissions'
+  | 'levels'
+  | 'open_ver'
+  | 'titles'
+  | 'announcements';
 type RecordFilter = 'pending' | 'approved' | 'rejected' | 'all';
 
 const TITLE_COLOR_SWATCHES = [
@@ -153,6 +163,15 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
   const [annBody, setAnnBody] = useState('');
   const [postingAnn, setPostingAnn] = useState(false);
 
+  const [openVerifications, setOpenVerifications] = useState<OpenVerification[]>([]);
+  const [openVerFormOpen, setOpenVerFormOpen] = useState(false);
+  const [editingOpenVerId, setEditingOpenVerId] = useState<string | null>(null);
+  const [openVerName, setOpenVerName] = useState('');
+  const [openVerGdId, setOpenVerGdId] = useState('');
+  const [openVerCreator, setOpenVerCreator] = useState('');
+  const [openVerError, setOpenVerError] = useState<string | null>(null);
+  const [savingOpenVer, setSavingOpenVer] = useState(false);
+
   const [players, setPlayers] = useState<LeaderboardEntry[]>([]);
   const [myLeaderboardEntry, setMyLeaderboardEntry] = useState<LeaderboardEntry | null>(
     null
@@ -168,18 +187,20 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     setLoading(true);
     setError(null);
     try {
-      const [lvls, recs, subs, notifs, lb, myLb] = await Promise.all([
+      const [lvls, recs, subs, notifs, lb, myLb, openVers] = await Promise.all([
         fetchAllLevelsAdmin(),
         fetchAllRecordsAdmin(),
         fetchAllLevelSubmissionsAdmin(),
         fetchAllNotificationsAdmin(),
         fetchLeaderboardEntries(),
         getLeaderboardEntryAdmin(adminUid).catch(() => null),
+        fetchOpenVerifications(),
       ]);
       setLevels(lvls);
       setRecords(recs);
       setSubmissions(subs);
       setNotifications(notifs);
+      setOpenVerifications(openVers);
       setMyLeaderboardEntry(myLb);
       if (myLb && !lb.some((p) => p.uid === myLb.uid)) {
         setPlayers([myLb, ...lb]);
@@ -593,6 +614,94 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     }
   }
 
+  function openNewOpenVerForm() {
+    setEditingOpenVerId(null);
+    setOpenVerName('');
+    setOpenVerGdId('');
+    setOpenVerCreator('');
+    setOpenVerError(null);
+    setOpenVerFormOpen(true);
+  }
+
+  function openEditOpenVerForm(item: OpenVerification) {
+    setEditingOpenVerId(item.id);
+    setOpenVerName(item.name);
+    setOpenVerGdId(item.gdLevelId);
+    setOpenVerCreator(item.creator);
+    setOpenVerError(null);
+    setOpenVerFormOpen(true);
+  }
+
+  async function handleSaveOpenVer(event: FormEvent) {
+    event.preventDefault();
+    setOpenVerError(null);
+    setFeedback(null);
+    setSavingOpenVer(true);
+    try {
+      await saveOpenVerificationAdmin(
+        {
+          name: openVerName,
+          gdLevelId: openVerGdId,
+          creator: openVerCreator,
+        },
+        adminUid,
+        editingOpenVerId ?? undefined
+      );
+      setOpenVerFormOpen(false);
+      setEditingOpenVerId(null);
+      setOpenVerName('');
+      setOpenVerGdId('');
+      setOpenVerCreator('');
+      setFeedback(
+        editingOpenVerId
+          ? isRu
+            ? 'Уровень Open ver обновлён.'
+            : 'Open ver level updated.'
+          : isRu
+            ? 'Уровень добавлен в Open ver.'
+            : 'Level added to Open ver.'
+      );
+      await loadAll();
+      onDataChanged();
+    } catch (err) {
+      setOpenVerError(
+        err instanceof Error
+          ? err.message
+          : isRu
+            ? 'Не удалось сохранить уровень Open ver.'
+            : 'Failed to save Open ver level.'
+      );
+    } finally {
+      setSavingOpenVer(false);
+    }
+  }
+
+  async function handleDeleteOpenVer(item: OpenVerification) {
+    setBusyId(item.id);
+    setFeedback(null);
+    setError(null);
+    try {
+      await deleteOpenVerificationAdmin(item.id);
+      setFeedback(
+        isRu
+          ? `Уровень «${item.name}» удалён из Open ver.`
+          : `Level “${item.name}” removed from Open ver.`
+      );
+      await loadAll();
+      onDataChanged();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isRu
+            ? 'Не удалось удалить уровень Open ver.'
+            : 'Failed to delete Open ver level.'
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleSavePlayerTitle(event: FormEvent) {
     event.preventDefault();
     if (!selectedPlayer) return;
@@ -835,6 +944,19 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
               }`}
             >
               {isRu ? 'Челленджи' : 'Challenges'} ({levels.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === 'open_ver'}
+              onClick={() => setSection('open_ver')}
+              className={`px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                section === 'open_ver'
+                  ? 'bg-[#f5f5f5] text-[#090909] font-semibold'
+                  : 'text-neutral-400 hover:text-[#f5f5f5]'
+              }`}
+            >
+              Open ver ({openVerifications.length})
             </button>
             <button
               type="button"
@@ -1178,15 +1300,17 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <a
-                          href={sub.showcaseUrl}
-                          target="_blank"
-                          rel="noreferrer noopener"
-                          className="h-9 px-3 border border-white/20 text-xs text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
-                        >
-                          <span>Showcase</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </a>
+                        {sub.showcaseUrl && (
+                          <a
+                            href={sub.showcaseUrl}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="h-9 px-3 border border-white/20 text-xs text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <span>Showcase</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </a>
+                        )}
                         <a
                           href={sub.verificationUrl}
                           target="_blank"
@@ -1658,7 +1782,209 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
         </div>
       )}
 
-      {/* ---------- Section 4: Custom Player Titles ---------- */}
+      {/* ---------- Section 4: Open ver CRUD ---------- */}
+      {section === 'open_ver' && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-neutral-400">
+              {isRu
+                ? 'Уровни на открытой верификации: только название, ID и ник создателя.'
+                : 'Open verification levels: name, GD Level ID, and creator only.'}
+            </p>
+            <button
+              type="button"
+              onClick={openNewOpenVerForm}
+              className="h-10 px-5 bg-[#f5f5f5] text-[#090909] text-xs font-semibold hover:bg-white transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isRu ? 'Добавить в Open ver' : 'Add to Open ver'}</span>
+            </button>
+          </div>
+
+          {openVerFormOpen && (
+            <form
+              onSubmit={handleSaveOpenVer}
+              className="border border-white/25 bg-[#0e0e0e] p-6 sm:p-7 space-y-5"
+              noValidate
+            >
+              <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
+                <h2 className="font-display text-base font-semibold text-[#f5f5f5]">
+                  {editingOpenVerId
+                    ? isRu
+                      ? 'Редактировать уровень Open ver'
+                      : 'Edit Open ver level'
+                    : isRu
+                      ? 'Новый уровень на открытой верификации'
+                      : 'New open verification level'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenVerFormOpen(false);
+                    setEditingOpenVerId(null);
+                  }}
+                  className="text-neutral-400 hover:text-[#f5f5f5] cursor-pointer"
+                  aria-label={isRu ? 'Закрыть форму' : 'Close form'}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs text-neutral-300" htmlFor="ov-name">
+                    {isRu ? 'Название уровня *' : 'Level name *'}
+                  </label>
+                  <input
+                    id="ov-name"
+                    type="text"
+                    maxLength={80}
+                    value={openVerName}
+                    onChange={(e) => setOpenVerName(e.target.value)}
+                    placeholder={isRu ? 'Название уровня' : 'Level name'}
+                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs text-neutral-300" htmlFor="ov-id">
+                    {isRu ? 'ID уровня *' : 'GD Level ID *'}
+                  </label>
+                  <input
+                    id="ov-id"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={20}
+                    value={openVerGdId}
+                    onChange={(e) => setOpenVerGdId(e.target.value)}
+                    placeholder="12345678"
+                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm font-mono text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs text-neutral-300" htmlFor="ov-creator">
+                    {isRu ? 'Ник создателя *' : 'Creator *'}
+                  </label>
+                  <input
+                    id="ov-creator"
+                    type="text"
+                    maxLength={50}
+                    value={openVerCreator}
+                    onChange={(e) => setOpenVerCreator(e.target.value)}
+                    placeholder={isRu ? 'Ник создателя' : 'Creator handle'}
+                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
+                  />
+                </div>
+              </div>
+
+              {openVerError && (
+                <div
+                  role="alert"
+                  className="p-3 border border-white/35 bg-white/5 text-xs text-[#f5f5f5]"
+                >
+                  {openVerError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenVerFormOpen(false);
+                    setEditingOpenVerId(null);
+                  }}
+                  className="h-10 px-4 text-xs border border-white/15 text-neutral-300 hover:text-[#f5f5f5] cursor-pointer"
+                >
+                  {isRu ? 'Отмена' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingOpenVer}
+                  className="h-10 px-6 bg-[#f5f5f5] text-[#090909] text-xs font-semibold hover:bg-white disabled:opacity-60 cursor-pointer"
+                >
+                  {savingOpenVer
+                    ? isRu
+                      ? 'Сохранение...'
+                      : 'Saving...'
+                    : editingOpenVerId
+                      ? isRu
+                        ? 'Сохранить изменения'
+                        : 'Save changes'
+                      : isRu
+                        ? 'Добавить'
+                        : 'Add'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {loading ? (
+            <div className="h-28 border border-white/10 bg-[#0d0d0d] animate-pulse" />
+          ) : openVerifications.length === 0 ? (
+            <div className="border border-white/12 bg-[#0c0c0c] px-6 py-16 text-center space-y-2">
+              <h2 className="font-display text-lg font-semibold text-[#f5f5f5]">
+                {isRu ? 'Список Open ver пуст' : 'No Open ver levels yet'}
+              </h2>
+              <p className="text-sm text-neutral-400">
+                {isRu
+                  ? 'Нажмите «Добавить в Open ver», чтобы указать название, ID и ник создателя.'
+                  : 'Click “Add to Open ver” to enter a level name, ID, and creator.'}
+              </p>
+            </div>
+          ) : (
+            <div className="border border-white/12 divide-y divide-white/10 bg-[#0d0d0d]">
+              {openVerifications.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <span className="font-mono text-lg font-medium text-neutral-400 tabular-nums w-10 shrink-0">
+                      {String(idx + 1).padStart(2, '0')}.
+                    </span>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-display text-sm sm:text-base font-semibold text-[#f5f5f5] truncate">
+                        {item.name}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+                        <span>
+                          {isRu ? `Создатель: ${item.creator}` : `Creator: ${item.creator}`}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums text-neutral-300">
+                          ID {item.gdLevelId}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditOpenVerForm(item)}
+                      className="h-9 px-3 border border-white/20 text-xs text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>{isRu ? 'Изменить' : 'Edit'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteOpenVer(item)}
+                      disabled={busyId === item.id}
+                      className="h-9 w-9 border border-white/12 text-neutral-400 hover:text-[#f5f5f5] hover:border-white/40 transition-colors cursor-pointer inline-flex items-center justify-center"
+                      aria-label={isRu ? `Удалить ${item.name}` : `Delete ${item.name}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ---------- Section 5: Custom Player Titles ---------- */}
       {section === 'titles' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-6 space-y-4">

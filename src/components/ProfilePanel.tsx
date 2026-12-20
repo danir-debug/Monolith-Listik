@@ -1154,14 +1154,16 @@ export function ProfilePanel({
                   >
                     {statusLabel[sub.status]}
                   </span>
-                  <a
-                    href={sub.showcaseUrl}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="text-neutral-300 hover:text-[#f5f5f5] underline underline-offset-4"
-                  >
-                    Showcase
-                  </a>
+                  {sub.showcaseUrl && (
+                    <a
+                      href={sub.showcaseUrl}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="text-neutral-300 hover:text-[#f5f5f5] underline underline-offset-4"
+                    >
+                      Showcase
+                    </a>
+                  )}
                   <a
                     href={sub.verificationUrl}
                     target="_blank"
