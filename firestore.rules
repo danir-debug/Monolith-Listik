@@ -185,7 +185,7 @@ service cloud.firestore {
         && (!('titleColor' in data) || isValidTitleColor(data.titleColor))
         && data.points is number && data.points >= 0 && data.points <= 1000000
         && data.completionsCount is number && data.completionsCount >= 0 && data.completionsCount <= 10000
-        && data.isPublic is bool && data.isPublic == true
+        && data.isPublic is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -465,7 +465,7 @@ service cloud.firestore {
 
     // ---------- /leaderboard_public/{userId} (Public non-PII) ----------
     match /leaderboard_public/{userId} {
-      allow get: if isValidId(userId) && resource.data.isPublic == true;
+      allow get: if isValidId(userId) && (resource.data.isPublic == true || isAdmin());
       allow list: if resource.data.isPublic == true;
 
       allow create: if isOwner(userId)
@@ -490,7 +490,7 @@ service cloud.firestore {
             && incoming().uid == existing().uid
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completionsCount', 'title', 'titleColor', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completionsCount', 'title', 'titleColor', 'isPublic', 'updatedAt'])
           )
           || (
             isOwner(userId)

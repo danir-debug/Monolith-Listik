@@ -3,6 +3,8 @@ import {
   ArrowUpRight,
   Award,
   Check,
+  Eye,
+  EyeOff,
   Megaphone,
   Pencil,
   Plus,
@@ -24,9 +26,11 @@ import {
   fetchAllNotificationsAdmin,
   fetchAllRecordsAdmin,
   fetchLeaderboardEntries,
+  getLeaderboardEntryAdmin,
   rejectLevelSubmissionAdmin,
   reviewRecordAdmin,
   saveLevelAdmin,
+  setLeaderboardVisibilityAdmin,
   updatePlayerTitleAdmin,
 } from '../lib/firestoreApi';
 import {
@@ -150,6 +154,10 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
   const [postingAnn, setPostingAnn] = useState(false);
 
   const [players, setPlayers] = useState<LeaderboardEntry[]>([]);
+  const [myLeaderboardEntry, setMyLeaderboardEntry] = useState<LeaderboardEntry | null>(
+    null
+  );
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [playerSearch, setPlayerSearch] = useState('');
   const [selectedPlayerUid, setSelectedPlayerUid] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
@@ -160,18 +168,24 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     setLoading(true);
     setError(null);
     try {
-      const [lvls, recs, subs, notifs, lb] = await Promise.all([
+      const [lvls, recs, subs, notifs, lb, myLb] = await Promise.all([
         fetchAllLevelsAdmin(),
         fetchAllRecordsAdmin(),
         fetchAllLevelSubmissionsAdmin(),
         fetchAllNotificationsAdmin(),
         fetchLeaderboardEntries(),
+        getLeaderboardEntryAdmin(adminUid).catch(() => null),
       ]);
       setLevels(lvls);
       setRecords(recs);
       setSubmissions(subs);
       setNotifications(notifs);
-      setPlayers(lb);
+      setMyLeaderboardEntry(myLb);
+      if (myLb && !lb.some((p) => p.uid === myLb.uid)) {
+        setPlayers([myLb, ...lb]);
+      } else {
+        setPlayers(lb);
+      }
     } catch {
       setError(
         isRu
@@ -181,7 +195,7 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     } finally {
       setLoading(false);
     }
-  }, [isRu]);
+  }, [isRu, adminUid]);
 
   useEffect(() => {
     void loadAll();
@@ -672,6 +686,51 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     }
   }
 
+  async function handleToggleCloseLeaderboard() {
+    if (!myLeaderboardEntry) return;
+    const nextIsPublic = !myLeaderboardEntry.isPublic;
+    setTogglingVisibility(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await setLeaderboardVisibilityAdmin(adminUid, nextIsPublic);
+      const updatedEntry: LeaderboardEntry = {
+        ...myLeaderboardEntry,
+        isPublic: nextIsPublic,
+      };
+      setMyLeaderboardEntry(updatedEntry);
+      setPlayers((prev) =>
+        prev.some((p) => p.uid === adminUid)
+          ? prev.map((p) => (p.uid === adminUid ? updatedEntry : p))
+          : [updatedEntry, ...prev]
+      );
+      setFeedback(
+        nextIsPublic
+          ? isRu
+            ? 'Вы снова отображаетесь в лидерборде.'
+            : 'You are now visible on the leaderboard again.'
+          : isRu
+            ? 'Close leaderboard включён: вы скрыты из лидерборда.'
+            : 'Close leaderboard enabled: you are now hidden from the leaderboard.'
+      );
+      onDataChanged();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isRu
+            ? 'Не удалось изменить видимость в лидерборде.'
+            : 'Failed to toggle leaderboard visibility.'
+      );
+    } finally {
+      setTogglingVisibility(false);
+    }
+  }
+
+  const isHiddenFromLeaderboard = Boolean(
+    myLeaderboardEntry && !myLeaderboardEntry.isPublic
+  );
+
   const parsedLenPreview = Number(form.lengthSeconds.replace(',', '.'));
   const needsEndArt = Number.isFinite(parsedLenPreview) && parsedLenPreview > 8;
 
@@ -686,9 +745,50 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
           <p className="text-xs font-mono text-neutral-400">
             {isRu ? 'Администратор' : 'Administrator'} · {ADMIN_ACCOUNT_LABEL}
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#f5f5f5]">
-            Admin
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#f5f5f5]">
+              Admin
+            </h1>
+            <button
+              type="button"
+              onClick={handleToggleCloseLeaderboard}
+              disabled={togglingVisibility || !myLeaderboardEntry}
+              aria-pressed={isHiddenFromLeaderboard}
+              title={
+                !myLeaderboardEntry
+                  ? isRu
+                    ? 'Сначала войдите и привяжите профиль'
+                    : 'Link your profile first'
+                  : isHiddenFromLeaderboard
+                    ? isRu
+                      ? 'Нажмите, чтобы снова показаться в лидерборде'
+                      : 'Click to show yourself on the leaderboard again'
+                    : isRu
+                      ? 'Скрыть себя из лидерборда'
+                      : 'Hide yourself from the leaderboard'
+              }
+              className={`h-9 px-3.5 text-xs font-mono font-medium border transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-45 ${
+                isHiddenFromLeaderboard
+                  ? 'bg-[#f5f5f5] text-[#090909] border-[#f5f5f5] hover:bg-white'
+                  : 'bg-[#0e0e0e] text-[#f5f5f5] border-white/25 hover:border-white hover:bg-white/[0.06]'
+              }`}
+            >
+              {isHiddenFromLeaderboard ? (
+                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {togglingVisibility
+                  ? isRu
+                    ? 'Обновление...'
+                    : 'Updating...'
+                  : isHiddenFromLeaderboard
+                    ? 'close leaderboard: ON'
+                    : 'close leaderboard'}
+              </span>
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-3 overflow-x-auto max-w-full">
@@ -1629,6 +1729,11 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                           {isSelf && (
                             <span className="text-[11px] text-neutral-400 font-mono">
                               {isRu ? '(вы)' : '(you)'}
+                            </span>
+                          )}
+                          {!player.isPublic && (
+                            <span className="text-[11px] text-neutral-500 font-mono">
+                              {isRu ? '(скрыт)' : '(hidden)'}
                             </span>
                           )}
                           <PlayerTitleBadge

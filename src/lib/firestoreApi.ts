@@ -328,6 +328,39 @@ export async function fetchLeaderboardEntries(): Promise<LeaderboardEntry[]> {
   }
 }
 
+export async function getLeaderboardEntryAdmin(
+  uid: string
+): Promise<LeaderboardEntry | null> {
+  const path = `leaderboard_public/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'leaderboard_public', uid));
+    if (!snap.exists()) return null;
+    return snap.data() as LeaderboardEntry;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function setLeaderboardVisibilityAdmin(
+  uid: string,
+  isPublic: boolean
+): Promise<boolean> {
+  const cleanUid = uid.trim();
+  if (!cleanUid || !/^[a-zA-Z0-9_\-]+$/.test(cleanUid)) {
+    throw new Error('Некорректный ID профиля.');
+  }
+  const path = `leaderboard_public/${cleanUid}`;
+  try {
+    await updateDoc(doc(db, 'leaderboard_public', cleanUid), {
+      isPublic,
+      updatedAt: serverTimestamp(),
+    });
+    return isPublic;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function fetchPublishedLevels(): Promise<ListLevel[]> {
   const path = 'levels';
   try {

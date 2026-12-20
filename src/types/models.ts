@@ -36,7 +36,7 @@ export interface LeaderboardEntry {
   titleColor?: string;
   points: number;
   completionsCount: number;
-  isPublic: true;
+  isPublic: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
