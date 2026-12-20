@@ -114,6 +114,7 @@ function MonolithApp() {
   const [readGlobalIds, setReadGlobalIds] = useState<Set<string>>(() => loadReadGlobalIds());
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitLevelModalOpen, setSubmitLevelModalOpen] = useState(false);
+  const [submitLevelCategory, setSubmitLevelCategory] = useState<'main' | 'open_ver'>('main');
   const [submitLevelId, setSubmitLevelId] = useState<string | undefined>(undefined);
   const [isDbAdmin, setIsDbAdmin] = useState(false);
   const [adminChecked, setAdminChecked] = useState(false);
@@ -819,7 +820,10 @@ function MonolithApp() {
             onGoToLeaderboard={() => setActiveTab('leaderboard')}
             onSignInAction={handleSignInAction}
             onSubmitRecord={handleOpenSubmitRecord}
-            onSubmitLevel={() => setSubmitLevelModalOpen(true)}
+            onSubmitLevel={() => {
+              setSubmitLevelCategory('main');
+              setSubmitLevelModalOpen(true);
+            }}
             isSignedInAndLinked={Boolean(authUser && profile)}
           />
         )}
@@ -833,6 +837,12 @@ function MonolithApp() {
             onGoToList={() => setActiveTab('list')}
             isAdmin={isAdmin}
             onOpenAdmin={() => setActiveTab('admin')}
+            isSignedInAndLinked={Boolean(authUser && profile)}
+            onSubmitOpenVer={() => {
+              setSubmitLevelCategory('open_ver');
+              setSubmitLevelModalOpen(true);
+            }}
+            onSignInAction={handleSignInAction}
           />
         )}
 
@@ -858,7 +868,10 @@ function MonolithApp() {
             mySubmissions={mySubmissions}
             hasLevels={levels.length > 0}
             onSubmitRecord={() => handleOpenSubmitRecord()}
-            onSubmitLevel={() => setSubmitLevelModalOpen(true)}
+            onSubmitLevel={() => {
+              setSubmitLevelCategory('main');
+              setSubmitLevelModalOpen(true);
+            }}
             onSignIn={handleSignIn}
             onSignInDiscord={handleSignInDiscord}
             signingIn={signingIn}
@@ -955,6 +968,7 @@ function MonolithApp() {
       {submitLevelModalOpen && profile && (
         <SubmitLevelModal
           profile={profile}
+          initialCategory={submitLevelCategory}
           onClose={() => setSubmitLevelModalOpen(false)}
           onSubmitted={() => {
             if (authUser) {

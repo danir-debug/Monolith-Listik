@@ -1119,62 +1119,77 @@ export function ProfilePanel({
           </div>
         ) : (
           <div className="divide-y divide-white/10">
-            {mySubmissions.map((sub) => (
-              <div
-                key={sub.id}
-                className="p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="text-sm font-semibold text-[#f5f5f5] truncate">
-                    {sub.name}{' '}
-                    <span className="font-mono text-xs font-normal text-neutral-400 tabular-nums">
-                      ~#{sub.suggestedPosition}
-                    </span>
+            {mySubmissions.map((sub) => {
+              const isOpenVerSub = sub.category === 'open_ver';
+              return (
+                <div
+                  key={sub.id}
+                  className="p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#f5f5f5]">
+                      <span className="truncate">{sub.name}</span>
+                      {isOpenVerSub ? (
+                        <span className="font-mono text-[11px] font-normal text-neutral-300 border border-white/20 px-1.5 py-0.5 shrink-0">
+                          Open Ver
+                        </span>
+                      ) : (
+                        <span className="font-mono text-xs font-normal text-neutral-400 tabular-nums shrink-0">
+                          ~#{sub.suggestedPosition}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+                      <span>{sub.creator}</span>
+                      {!isOpenVerSub && sub.verifier && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>Verifier: {sub.verifier}</span>
+                        </>
+                      )}
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">ID {sub.gdLevelId}</span>
+                    </div>
+                    {sub.reviewerNote && (
+                      <p className="text-xs text-neutral-400">
+                        {isRu ? 'Модератор:' : 'Moderator:'} {sub.reviewerNote}
+                      </p>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
-                    <span>{sub.creator}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>Verifier: {sub.verifier}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">ID {sub.gdLevelId}</span>
-                  </div>
-                  {sub.reviewerNote && (
-                    <p className="text-xs text-neutral-400">
-                      {isRu ? 'Модератор:' : 'Moderator:'} {sub.reviewerNote}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-4 shrink-0 text-xs">
-                  <span
-                    className={
-                      sub.status === 'approved'
-                        ? 'text-[#f5f5f5] font-semibold'
-                        : 'text-neutral-400'
-                    }
-                  >
-                    {statusLabel[sub.status]}
-                  </span>
-                  {sub.showcaseUrl && (
-                    <a
-                      href={sub.showcaseUrl}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="text-neutral-300 hover:text-[#f5f5f5] underline underline-offset-4"
+                  <div className="flex items-center gap-4 shrink-0 text-xs">
+                    <span
+                      className={
+                        sub.status === 'approved'
+                          ? 'text-[#f5f5f5] font-semibold'
+                          : 'text-neutral-400'
+                      }
                     >
-                      Showcase
-                    </a>
-                  )}
-                  <a
-                    href={sub.verificationUrl}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="text-neutral-300 hover:text-[#f5f5f5] underline underline-offset-4"
-                  >
-                    {isRu ? 'Верификация' : 'Verification'}
-                  </a>
+                      {statusLabel[sub.status]}
+                    </span>
+                    {!isOpenVerSub && sub.showcaseUrl && (
+                      <a
+                        href={sub.showcaseUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="text-neutral-300 hover:text-[#f5f5f5] underline underline-offset-4"
+                      >
+                        Showcase
+                      </a>
+                    )}
+                    {!isOpenVerSub && sub.verificationUrl && (
+                      <a
+                        href={sub.verificationUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="text-neutral-300 hover:text-[#f5f5f5] underline underline-offset-4"
+                      >
+                        {isRu ? 'Верификация' : 'Verification'}
+                      </a>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

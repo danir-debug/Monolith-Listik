@@ -6,16 +6,19 @@ import type { UserProfile } from '../types/models';
 
 interface SubmitLevelModalProps {
   profile: UserProfile;
+  initialCategory?: 'main' | 'open_ver';
   onClose: () => void;
   onSubmitted: () => void;
 }
 
 export function SubmitLevelModal({
   profile,
+  initialCategory = 'main',
   onClose,
   onSubmitted,
 }: SubmitLevelModalProps) {
   const { isRu } = useI18n();
+  const [category, setCategory] = useState<'main' | 'open_ver'>(initialCategory);
   const [name, setName] = useState('');
   const [creator, setCreator] = useState('');
   const [verifier, setVerifier] = useState('');
@@ -28,45 +31,59 @@ export function SubmitLevelModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isOpenVer = category === 'open_ver';
   const parsedLength = Number(lengthSeconds.replace(',', '.'));
-  const needsEndArt = Number.isFinite(parsedLength) && parsedLength > 8;
+  const needsEndArt = !isOpenVer && Number.isFinite(parsedLength) && parsedLength > 8;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
 
-    if (needsEndArt && !hasEndArt) {
-      setError(
-        isRu
-          ? 'Правило 2: уровень длиннее 8 сек разрешён только если после 8-й секунды идёт end art.'
-          : 'Rule 2: levels longer than 8 sec are allowed only if end art follows after 8 sec.'
-      );
-      return;
-    }
-    if (hasEndArt && !endArtSafe) {
-      setError(
-        isRu
-          ? 'Правило 3: в end art запрещается любое убийство игрока.'
-          : 'Rule 3: any player kill in end art is forbidden.'
-      );
-      return;
+    if (!isOpenVer) {
+      if (needsEndArt && !hasEndArt) {
+        setError(
+          isRu
+            ? 'Правило 2: уровень длиннее 8 сек разрешён только если после 8-й секунды идёт end art.'
+            : 'Rule 2: levels longer than 8 sec are allowed only if end art follows after 8 sec.'
+        );
+        return;
+      }
+      if (hasEndArt && !endArtSafe) {
+        setError(
+          isRu
+            ? 'Правило 3: в end art запрещается любое убийство игрока.'
+            : 'Rule 3: any player kill in end art is forbidden.'
+        );
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
-      await submitLevelForReview({
-        profile,
-        name,
-        creator,
-        verifier,
-        gdLevelId,
-        suggestedPosition: Number(suggestedPosition),
-        showcaseUrl: '',
-        verificationUrl,
-        lengthSeconds: parsedLength,
-        hasEndArt,
-        endArtSafe: hasEndArt ? endArtSafe : true,
-      });
+      await submitLevelForReview(
+        isOpenVer
+          ? {
+              profile,
+              category: 'open_ver',
+              name,
+              creator,
+              gdLevelId,
+            }
+          : {
+              profile,
+              category: 'main',
+              name,
+              creator,
+              verifier,
+              gdLevelId,
+              suggestedPosition: Number(suggestedPosition),
+              showcaseUrl: '',
+              verificationUrl,
+              lengthSeconds: parsedLength,
+              hasEndArt,
+              endArtSafe: hasEndArt ? endArtSafe : true,
+            }
+      );
       onSubmitted();
       onClose();
     } catch (err) {
@@ -95,13 +112,19 @@ export function SubmitLevelModal({
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div className="space-y-1">
             <p className="text-xs font-mono text-neutral-400">
-              Submit Level · {profile.discordHandle}
+              {isOpenVer ? 'Open Ver' : 'Submit Level'} · {profile.discordHandle}
             </p>
             <h2
               id="submit-level-title"
               className="font-display text-lg sm:text-xl font-semibold text-[#f5f5f5]"
             >
-              {isRu ? 'Предложить челлендж' : 'Submit Challenge'}
+              {isOpenVer
+                ? isRu
+                  ? 'Предложить на Open Ver'
+                  : 'Submit for Open Ver'
+                : isRu
+                  ? 'Предложить челлендж'
+                  : 'Submit Challenge'}
             </h2>
           </div>
           <button
@@ -115,6 +138,50 @@ export function SubmitLevelModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <div className="space-y-1.5">
+            <span className="block text-xs text-neutral-300">
+              {isRu ? 'Категория *' : 'Category *'}
+            </span>
+            <div
+              className="grid grid-cols-2 border border-white/20 bg-[#090909] p-1"
+              role="radiogroup"
+              aria-label={isRu ? 'Категория заявки' : 'Submission category'}
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={category === 'main'}
+                onClick={() => {
+                  setCategory('main');
+                  setError(null);
+                }}
+                className={`h-9 text-xs font-medium transition-colors cursor-pointer ${
+                  category === 'main'
+                    ? 'bg-[#f5f5f5] text-[#090909] font-semibold'
+                    : 'text-neutral-400 hover:text-[#f5f5f5]'
+                }`}
+              >
+                Main List
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={category === 'open_ver'}
+                onClick={() => {
+                  setCategory('open_ver');
+                  setError(null);
+                }}
+                className={`h-9 text-xs font-medium transition-colors cursor-pointer ${
+                  category === 'open_ver'
+                    ? 'bg-[#f5f5f5] text-[#090909] font-semibold'
+                    : 'text-neutral-400 hover:text-[#f5f5f5]'
+                }`}
+              >
+                Open Ver
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5 sm:col-span-2">
               <label htmlFor="sub-name" className="block text-xs text-neutral-300">
@@ -126,7 +193,7 @@ export function SubmitLevelModal({
                 maxLength={80}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={isRu ? 'Название челленджа' : 'Challenge name'}
+                placeholder={isRu ? 'Название уровня' : 'Level name'}
                 required
                 className="w-full h-10 px-3.5 bg-[#090909] border border-white/20 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
               />
@@ -142,21 +209,6 @@ export function SubmitLevelModal({
                 maxLength={50}
                 value={creator}
                 onChange={(e) => setCreator(e.target.value)}
-                required
-                className="w-full h-10 px-3.5 bg-[#090909] border border-white/20 text-sm text-[#f5f5f5] focus:outline-none focus:border-white"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="sub-verifier" className="block text-xs text-neutral-300">
-                {isRu ? 'Кто прошёл (Verifier) *' : 'Verifier *'}
-              </label>
-              <input
-                id="sub-verifier"
-                type="text"
-                maxLength={50}
-                value={verifier}
-                onChange={(e) => setVerifier(e.target.value)}
                 required
                 className="w-full h-10 px-3.5 bg-[#090909] border border-white/20 text-sm text-[#f5f5f5] focus:outline-none focus:border-white"
               />
@@ -179,94 +231,119 @@ export function SubmitLevelModal({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label htmlFor="sub-pos" className="block text-xs text-neutral-300">
-                  {isRu ? 'Позиция *' : 'Position *'}
-                </label>
-                <input
-                  id="sub-pos"
-                  type="number"
-                  min={1}
-                  max={5000}
-                  value={suggestedPosition}
-                  onChange={(e) => setSuggestedPosition(e.target.value)}
-                  required
-                  className="w-full h-10 px-3 bg-[#090909] border border-white/20 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
-                />
-              </div>
+            {!isOpenVer && (
+              <>
+                <div className="space-y-1.5">
+                  <label htmlFor="sub-verifier" className="block text-xs text-neutral-300">
+                    {isRu ? 'Кто прошёл (Verifier) *' : 'Verifier *'}
+                  </label>
+                  <input
+                    id="sub-verifier"
+                    type="text"
+                    maxLength={50}
+                    value={verifier}
+                    onChange={(e) => setVerifier(e.target.value)}
+                    required
+                    className="w-full h-10 px-3.5 bg-[#090909] border border-white/20 text-sm text-[#f5f5f5] focus:outline-none focus:border-white"
+                  />
+                </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="sub-len" className="block text-xs text-neutral-300">
-                  {isRu ? 'Длина (с) *' : 'Length (s) *'}
-                </label>
-                <input
-                  id="sub-len"
-                  type="number"
-                  step="0.1"
-                  min={0.1}
-                  max={600}
-                  value={lengthSeconds}
-                  onChange={(e) => setLengthSeconds(e.target.value)}
-                  required
-                  className="w-full h-10 px-3 bg-[#090909] border border-white/20 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
-                />
-              </div>
-            </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label htmlFor="sub-pos" className="block text-xs text-neutral-300">
+                      {isRu ? 'Позиция *' : 'Position *'}
+                    </label>
+                    <input
+                      id="sub-pos"
+                      type="number"
+                      min={1}
+                      max={5000}
+                      value={suggestedPosition}
+                      onChange={(e) => setSuggestedPosition(e.target.value)}
+                      required
+                      className="w-full h-10 px-3 bg-[#090909] border border-white/20 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
+                    />
+                  </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <label htmlFor="sub-verif" className="block text-xs text-neutral-300">
-                {isRu ? 'Ссылка на верификацию *' : 'Verification URL *'}
-              </label>
-              <input
-                id="sub-verif"
-                type="url"
-                maxLength={500}
-                value={verificationUrl}
-                onChange={(e) => setVerificationUrl(e.target.value)}
-                placeholder="https://youtube.com/watch?v=..."
-                required
-                className="w-full h-10 px-3.5 bg-[#090909] border border-white/20 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
-              />
-            </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="sub-len" className="block text-xs text-neutral-300">
+                      {isRu ? 'Длина (с) *' : 'Length (s) *'}
+                    </label>
+                    <input
+                      id="sub-len"
+                      type="number"
+                      step="0.1"
+                      min={0.1}
+                      max={600}
+                      value={lengthSeconds}
+                      onChange={(e) => setLengthSeconds(e.target.value)}
+                      required
+                      className="w-full h-10 px-3 bg-[#090909] border border-white/20 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label htmlFor="sub-verif" className="block text-xs text-neutral-300">
+                    {isRu ? 'Ссылка на верификацию *' : 'Verification URL *'}
+                  </label>
+                  <input
+                    id="sub-verif"
+                    type="url"
+                    maxLength={500}
+                    value={verificationUrl}
+                    onChange={(e) => setVerificationUrl(e.target.value)}
+                    placeholder="https://youtube.com/watch?v=..."
+                    required
+                    className="w-full h-10 px-3.5 bg-[#090909] border border-white/20 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
+                  />
+                </div>
+              </>
+            )}
           </div>
 
-          <div className="border-t border-white/10 pt-3 space-y-2 text-xs text-neutral-300">
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={hasEndArt}
-                onChange={(e) =>
-                  setHasEndArt(e.target.checked)
-                }
-                className="accent-white w-4 h-4"
-              />
-              <span>
-                {isRu ? 'После 8-й секунды идёт End Art' : 'End Art follows after 8 seconds'}
-                {needsEndArt && (
-                  <span className="ml-1 text-[#f5f5f5] font-medium">
-                    {isRu ? '(обязательно)' : '(required)'}
-                  </span>
-                )}
-              </span>
-            </label>
-
-            {hasEndArt && (
-              <label className="flex items-center gap-2.5 cursor-pointer pl-6">
+          {!isOpenVer ? (
+            <div className="border-t border-white/10 pt-3 space-y-2 text-xs text-neutral-300">
+              <label className="flex items-center gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={endArtSafe}
-                  onChange={(e) => setEndArtSafe(e.target.checked)}
+                  checked={hasEndArt}
+                  onChange={(e) => setHasEndArt(e.target.checked)}
                   className="accent-white w-4 h-4"
                 />
                 <span>
-                  {isRu
-                    ? 'Подтверждаю: в End Art нет убийства игрока'
-                    : 'I confirm: no player kills in End Art'}
+                  {isRu ? 'После 8-й секунды идёт End Art' : 'End Art follows after 8 seconds'}
+                  {needsEndArt && (
+                    <span className="ml-1 text-[#f5f5f5] font-medium">
+                      {isRu ? '(обязательно)' : '(required)'}
+                    </span>
+                  )}
                 </span>
               </label>
-            )}
-          </div>
+
+              {hasEndArt && (
+                <label className="flex items-center gap-2.5 cursor-pointer pl-6">
+                  <input
+                    type="checkbox"
+                    checked={endArtSafe}
+                    onChange={(e) => setEndArtSafe(e.target.checked)}
+                    className="accent-white w-4 h-4"
+                  />
+                  <span>
+                    {isRu
+                      ? 'Подтверждаю: в End Art нет убийства игрока'
+                      : 'I confirm: no player kills in End Art'}
+                  </span>
+                </label>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-neutral-400 border-t border-white/10 pt-3 leading-relaxed">
+              {isRu
+                ? 'Заявка уйдёт на проверку администратору. После одобрения уровень появится во вкладке Open ver (без верификатора).'
+                : 'Your proposal will be sent to admins. Once approved, it will appear in the Open ver tab (no verifier required).'}
+            </p>
+          )}
 
           {error && (
             <div
@@ -292,7 +369,13 @@ export function SubmitLevelModal({
             >
               {submitting
                 ? isRu ? 'Отправка...' : 'Submitting...'
-                : isRu ? 'Отправить уровень' : 'Submit Level'}
+                : isOpenVer
+                  ? isRu
+                    ? 'Отправить в Open Ver'
+                    : 'Submit for Open Ver'
+                  : isRu
+                    ? 'Отправить уровень'
+                    : 'Submit Level'}
             </button>
           </div>
         </form>

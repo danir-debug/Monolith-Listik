@@ -16,6 +16,7 @@ import {
 import { ADMIN_ACCOUNT_LABEL } from '../lib/admin';
 import { useI18n } from '../lib/i18n';
 import {
+  approveOpenVerSubmissionAdmin,
   createGlobalAnnouncementAdmin,
   deleteLevelAdmin,
   deleteLevelSubmissionAdmin,
@@ -29,6 +30,7 @@ import {
   fetchLeaderboardEntries,
   fetchOpenVerifications,
   getLeaderboardEntryAdmin,
+  moveLevelToOpenVerAdmin,
   rejectLevelSubmissionAdmin,
   reviewRecordAdmin,
   saveLevelAdmin,
@@ -100,6 +102,7 @@ const TIER_LABEL: Record<'main' | 'extended' | 'legacy', string> = {
 };
 
 interface LevelFormState {
+  category: 'main' | 'open_ver';
   position: string;
   name: string;
   creator: string;
@@ -117,6 +120,7 @@ interface LevelFormState {
 
 function emptyLevelForm(nextPosition: number): LevelFormState {
   return {
+    category: 'main',
     position: String(nextPosition),
     name: '',
     creator: '',
@@ -280,6 +284,7 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     setApprovingSubmissionId(null);
     setApprovingSubmitterUid(null);
     setForm({
+      category: 'main',
       position: String(level.position),
       name: level.name,
       creator: level.creator,
@@ -303,6 +308,7 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     setApprovingSubmissionId(sub.id);
     setApprovingSubmitterUid(sub.uid);
     setForm({
+      category: 'main',
       position: String(sub.suggestedPosition),
       name: sub.name,
       creator: sub.creator,
@@ -326,6 +332,58 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     event.preventDefault();
     setFormError(null);
     setFeedback(null);
+
+    if (form.category === 'open_ver' && !approvingSubmissionId) {
+      setSavingLevel(true);
+      try {
+        if (editingLevelId) {
+          await moveLevelToOpenVerAdmin(
+            editingLevelId,
+            {
+              name: form.name,
+              gdLevelId: form.gdLevelId,
+              creator: form.creator,
+            },
+            adminUid
+          );
+        } else {
+          await saveOpenVerificationAdmin(
+            {
+              name: form.name,
+              gdLevelId: form.gdLevelId,
+              creator: form.creator,
+            },
+            adminUid
+          );
+        }
+        setFormOpen(false);
+        setEditingLevelId(null);
+        setApprovingSubmissionId(null);
+        setApprovingSubmitterUid(null);
+        setFeedback(
+          editingLevelId
+            ? isRu
+              ? 'Челлендж перенесён в Open Ver.'
+              : 'Challenge moved to Open Ver.'
+            : isRu
+              ? 'Уровень добавлен в Open Ver.'
+              : 'Level added to Open Ver.'
+        );
+        await loadAll();
+        onDataChanged();
+      } catch (err) {
+        setFormError(
+          err instanceof Error
+            ? err.message
+            : isRu
+              ? 'Не удалось перенести уровень в Open Ver.'
+              : 'Failed to save level to Open Ver.'
+        );
+      } finally {
+        setSavingLevel(false);
+      }
+      return;
+    }
 
     const parsedLength = Number(form.lengthSeconds.replace(',', '.'));
     const parsedPosition = Number(form.position);
@@ -529,6 +587,36 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
           : isRu
             ? 'Не удалось отклонить заявку.'
             : 'Failed to reject submission.'
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleApproveOpenVerSubmission(sub: LevelSubmission) {
+    setBusyId(sub.id);
+    setFeedback(null);
+    setError(null);
+    try {
+      await approveOpenVerSubmissionAdmin(
+        sub,
+        subNoteDrafts[sub.id] ?? sub.reviewerNote ?? '',
+        adminUid
+      );
+      setFeedback(
+        isRu
+          ? `Уровень «${sub.name}» добавлен в Open Ver, автор уведомлён.`
+          : `Level “${sub.name}” added to Open Ver and author notified.`
+      );
+      await loadAll();
+      onDataChanged();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isRu
+            ? 'Не удалось добавить заявку в Open Ver.'
+            : 'Failed to approve Open Ver submission.'
       );
     } finally {
       setBusyId(null);
@@ -1256,12 +1344,16 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
             <div className="border border-white/12 divide-y divide-white/10 bg-[#0d0d0d]">
               {filteredSubmissions.map((sub) => {
                 const isBusy = busyId === sub.id;
+                const isOpenVerSub = sub.category === 'open_ver';
                 const draft = subNoteDrafts[sub.id] ?? sub.reviewerNote;
                 return (
                   <article key={sub.id} className="p-5 sm:p-6 space-y-4">
                     <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+                          <span className="font-mono text-[#f5f5f5] border border-white/25 px-1.5 py-0.5 text-[11px]">
+                            {isOpenVerSub ? 'Open Ver' : 'Main List'}
+                          </span>
                           <span>
                             {isRu ? 'От' : 'From'}: {sub.submitterName}
                           </span>
@@ -1273,34 +1365,47 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                           <span>{statusLabel[sub.status]}</span>
                         </div>
                         <h3 className="font-display text-base sm:text-lg font-semibold text-[#f5f5f5]">
-                          {sub.name}{' '}
-                          <span className="font-mono text-xs font-normal text-neutral-400 tabular-nums">
-                            ~#{sub.suggestedPosition}
-                          </span>
+                          {sub.name}
+                          {!isOpenVerSub && (
+                            <>
+                              {' '}
+                              <span className="font-mono text-xs font-normal text-neutral-400 tabular-nums">
+                                ~#{sub.suggestedPosition}
+                              </span>
+                            </>
+                          )}
                         </h3>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
                           <span>Creator: {sub.creator}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>Verifier: {sub.verifier}</span>
+                          {!isOpenVerSub && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Verifier: {sub.verifier}</span>
+                            </>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">
                             ID {sub.gdLevelId}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {sub.lengthSeconds} {isRu ? 'сек' : 'sec'}
-                          </span>
-                          {sub.hasEndArt && (
+                          {!isOpenVerSub && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span>{isRu ? 'End Art (без смертей)' : 'End Art (safe)'}</span>
+                              <span className="font-mono tabular-nums">
+                                {sub.lengthSeconds} {isRu ? 'сек' : 'sec'}
+                              </span>
+                              {sub.hasEndArt && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{isRu ? 'End Art (без смертей)' : 'End Art (safe)'}</span>
+                                </>
+                              )}
                             </>
                           )}
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {sub.showcaseUrl && (
+                        {!isOpenVerSub && sub.showcaseUrl && (
                           <a
                             href={sub.showcaseUrl}
                             target="_blank"
@@ -1311,15 +1416,17 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                             <ArrowUpRight className="w-3.5 h-3.5" />
                           </a>
                         )}
-                        <a
-                          href={sub.verificationUrl}
-                          target="_blank"
-                          rel="noreferrer noopener"
-                          className="h-9 px-3 border border-white/20 text-xs text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
-                        >
-                          <span>{isRu ? 'Верификация' : 'Verification'}</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </a>
+                        {!isOpenVerSub && sub.verificationUrl && (
+                          <a
+                            href={sub.verificationUrl}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="h-9 px-3 border border-white/20 text-xs text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <span>{isRu ? 'Верификация' : 'Verification'}</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </a>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleDeleteSubmission(sub)}
@@ -1364,11 +1471,23 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                         <button
                           type="button"
                           disabled={isBusy || sub.status === 'approved'}
-                          onClick={() => openApproveSubmissionForm(sub)}
+                          onClick={() =>
+                            isOpenVerSub
+                              ? handleApproveOpenVerSubmission(sub)
+                              : openApproveSubmissionForm(sub)
+                          }
                           className="h-9 px-4 bg-[#f5f5f5] text-[#090909] text-xs font-semibold hover:bg-white disabled:opacity-40 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>{isRu ? 'Принять в лист' : 'Accept to list'}</span>
+                          <span>
+                            {isOpenVerSub
+                              ? isRu
+                                ? 'Принять в Open Ver'
+                                : 'Accept to Open Ver'
+                              : isRu
+                                ? 'Принять в лист'
+                                : 'Accept to list'}
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -1434,18 +1553,27 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs text-neutral-300" htmlFor="lvl-pos">
-                    {isRu ? 'Позиция (примерная / точная) *' : 'Position *'}
+                  <label className="block text-xs text-neutral-300" htmlFor="lvl-tier">
+                    {isRu ? 'Категория *' : 'Category *'}
                   </label>
-                  <input
-                    id="lvl-pos"
-                    type="number"
-                    min={1}
-                    max={5000}
-                    value={form.position}
-                    onChange={(e) => setForm((p) => ({ ...p, position: e.target.value }))}
-                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
-                  />
+                  <select
+                    id="lvl-tier"
+                    value={form.category}
+                    disabled={Boolean(approvingSubmissionId)}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        category: e.target.value === 'open_ver' ? 'open_ver' : 'main',
+                        tier: 'main',
+                      }))
+                    }
+                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] focus:outline-none focus:border-white disabled:opacity-60"
+                  >
+                    <option value="main">Main List</option>
+                    {!approvingSubmissionId && (
+                      <option value="open_ver">Open Ver</option>
+                    )}
+                  </select>
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-1 lg:col-span-2">
@@ -1458,7 +1586,15 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                     maxLength={80}
                     value={form.name}
                     onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                    placeholder={isRu ? 'Название челленджа' : 'Challenge name'}
+                    placeholder={
+                      form.category === 'open_ver'
+                        ? isRu
+                          ? 'Название уровня'
+                          : 'Level name'
+                        : isRu
+                          ? 'Название челленджа'
+                          : 'Challenge name'
+                    }
                     className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
                   />
                 </div>
@@ -1473,20 +1609,6 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                     maxLength={50}
                     value={form.creator}
                     onChange={(e) => setForm((p) => ({ ...p, creator: e.target.value }))}
-                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] focus:outline-none focus:border-white"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs text-neutral-300" htmlFor="lvl-verifier">
-                    {isRu ? 'Кто прошёл (Verifier) *' : 'Verifier *'}
-                  </label>
-                  <input
-                    id="lvl-verifier"
-                    type="text"
-                    maxLength={50}
-                    value={form.verifier}
-                    onChange={(e) => setForm((p) => ({ ...p, verifier: e.target.value }))}
                     className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] focus:outline-none focus:border-white"
                   />
                 </div>
@@ -1507,155 +1629,183 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs text-neutral-300" htmlFor="lvl-tier">
-                    {isRu ? 'Категория *' : 'Tier *'}
-                  </label>
-                  <select
-                    id="lvl-tier"
-                    value="main"
-                    onChange={() =>
-                      setForm((p) => ({
-                        ...p,
-                        tier: 'main',
-                      }))
-                    }
-                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] focus:outline-none focus:border-white"
-                  >
-                    <option value="main">Main List</option>
-                  </select>
-                </div>
+                {form.category === 'main' && (
+                  <>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-neutral-300" htmlFor="lvl-verifier">
+                        {isRu ? 'Кто прошёл (Verifier) *' : 'Verifier *'}
+                      </label>
+                      <input
+                        id="lvl-verifier"
+                        type="text"
+                        maxLength={50}
+                        value={form.verifier}
+                        onChange={(e) => setForm((p) => ({ ...p, verifier: e.target.value }))}
+                        className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] focus:outline-none focus:border-white"
+                      />
+                    </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs text-neutral-300" htmlFor="lvl-points">
-                    {isRu ? 'Очки *' : 'Points *'}
-                  </label>
-                  <input
-                    id="lvl-points"
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    max={10000}
-                    value={form.points}
-                    onChange={(e) => setForm((p) => ({ ...p, points: e.target.value }))}
-                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
-                  />
-                </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-neutral-300" htmlFor="lvl-pos">
+                        {isRu ? 'Позиция (примерная / точная) *' : 'Position *'}
+                      </label>
+                      <input
+                        id="lvl-pos"
+                        type="number"
+                        min={1}
+                        max={5000}
+                        value={form.position}
+                        onChange={(e) => setForm((p) => ({ ...p, position: e.target.value }))}
+                        className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
+                      />
+                    </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs text-neutral-300" htmlFor="lvl-length">
-                    {isRu ? 'Длина (сек) *' : 'Length (sec) *'}
-                  </label>
-                  <input
-                    id="lvl-length"
-                    type="number"
-                    step="0.1"
-                    min={0.1}
-                    max={600}
-                    value={form.lengthSeconds}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, lengthSeconds: e.target.value }))
-                    }
-                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
-                  />
-                </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-neutral-300" htmlFor="lvl-points">
+                        {isRu ? 'Очки *' : 'Points *'}
+                      </label>
+                      <input
+                        id="lvl-points"
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        max={10000}
+                        value={form.points}
+                        onChange={(e) => setForm((p) => ({ ...p, points: e.target.value }))}
+                        className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
+                      />
+                    </div>
 
-                <div className="space-y-1.5 sm:col-span-2 lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs text-neutral-300" htmlFor="lvl-showcase">
-                      {isRu ? 'Ссылка на showcase' : 'Showcase URL'}
-                    </label>
-                    <input
-                      id="lvl-showcase"
-                      type="url"
-                      maxLength={500}
-                      value={form.showcaseUrl}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, showcaseUrl: e.target.value }))
-                      }
-                      placeholder="https://youtube.com/watch?v=..."
-                      className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-xs text-neutral-300" htmlFor="lvl-video">
-                      {isRu ? 'Ссылка на верификацию' : 'Verification URL'}
-                    </label>
-                    <input
-                      id="lvl-video"
-                      type="url"
-                      maxLength={500}
-                      value={form.videoUrl}
-                      onChange={(e) => setForm((p) => ({ ...p, videoUrl: e.target.value }))}
-                      placeholder="https://youtube.com/watch?v=..."
-                      className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
-                    />
-                  </div>
-                </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-neutral-300" htmlFor="lvl-length">
+                        {isRu ? 'Длина (сек) *' : 'Length (sec) *'}
+                      </label>
+                      <input
+                        id="lvl-length"
+                        type="number"
+                        step="0.1"
+                        min={0.1}
+                        max={600}
+                        value={form.lengthSeconds}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, lengthSeconds: e.target.value }))
+                        }
+                        className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm font-mono text-[#f5f5f5] focus:outline-none focus:border-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs text-neutral-300" htmlFor="lvl-showcase">
+                          {isRu ? 'Ссылка на showcase' : 'Showcase URL'}
+                        </label>
+                        <input
+                          id="lvl-showcase"
+                          type="url"
+                          maxLength={500}
+                          value={form.showcaseUrl}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, showcaseUrl: e.target.value }))
+                          }
+                          placeholder="https://youtube.com/watch?v=..."
+                          className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-xs text-neutral-300" htmlFor="lvl-video">
+                          {isRu ? 'Ссылка на верификацию' : 'Verification URL'}
+                        </label>
+                        <input
+                          id="lvl-video"
+                          type="url"
+                          maxLength={500}
+                          value={form.videoUrl}
+                          onChange={(e) => setForm((p) => ({ ...p, videoUrl: e.target.value }))}
+                          placeholder="https://youtube.com/watch?v=..."
+                          className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
-              <div className="border-t border-white/10 pt-4 space-y-2.5 text-xs text-neutral-300">
-                <label className="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.hasEndArt}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        hasEndArt: e.target.checked,
-                        endArtSafe: e.target.checked ? p.endArtSafe : true,
-                      }))
-                    }
-                    className="accent-white w-4 h-4"
-                  />
-                  <span>
-                    {isRu
-                      ? 'После 8-й секунды идёт End Art'
-                      : 'End Art appears after the 8th second'}
-                    {needsEndArt && (
-                      <span className="ml-1.5 text-[#f5f5f5] font-medium">
-                        {isRu
-                          ? '(обязательно для длины > 8 сек)'
-                          : '(required for length > 8 sec)'}
-                      </span>
-                    )}
-                  </span>
-                </label>
-
-                {form.hasEndArt && (
-                  <label className="flex items-center gap-2.5 cursor-pointer pl-6">
+              {form.category === 'main' && (
+                <div className="border-t border-white/10 pt-4 space-y-2.5 text-xs text-neutral-300">
+                  <label className="flex items-center gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={form.endArtSafe}
+                      checked={form.hasEndArt}
                       onChange={(e) =>
-                        setForm((p) => ({ ...p, endArtSafe: e.target.checked }))
+                        setForm((p) => ({
+                          ...p,
+                          hasEndArt: e.target.checked,
+                          endArtSafe: e.target.checked ? p.endArtSafe : true,
+                        }))
                       }
                       className="accent-white w-4 h-4"
                     />
                     <span>
                       {isRu
-                        ? 'Подтверждаю: в End Art нет убийства игрока'
-                        : 'Confirmed: no player kills in End Art'}
+                        ? 'После 8-й секунды идёт End Art'
+                        : 'End Art appears after the 8th second'}
+                      {needsEndArt && (
+                        <span className="ml-1.5 text-[#f5f5f5] font-medium">
+                          {isRu
+                            ? '(обязательно для длины > 8 сек)'
+                            : '(required for length > 8 sec)'}
+                        </span>
+                      )}
                     </span>
                   </label>
-                )}
 
-                <label className="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.isPublished}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, isPublished: e.target.checked }))
-                    }
-                    className="accent-white w-4 h-4"
-                  />
-                  <span>
-                    {isRu
-                      ? 'Опубликован в листе (виден всем игрокам)'
-                      : 'Published on the list (visible to all players)'}
-                  </span>
-                </label>
-              </div>
+                  {form.hasEndArt && (
+                    <label className="flex items-center gap-2.5 cursor-pointer pl-6">
+                      <input
+                        type="checkbox"
+                        checked={form.endArtSafe}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, endArtSafe: e.target.checked }))
+                        }
+                        className="accent-white w-4 h-4"
+                      />
+                      <span>
+                        {isRu
+                          ? 'Подтверждаю: в End Art нет убийства игрока'
+                          : 'Confirmed: no player kills in End Art'}
+                      </span>
+                    </label>
+                  )}
+
+                  <label className="flex items-center gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.isPublished}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, isPublished: e.target.checked }))
+                      }
+                      className="accent-white w-4 h-4"
+                    />
+                    <span>
+                      {isRu
+                        ? 'Опубликован в листе (виден всем игрокам)'
+                        : 'Published on the list (visible to all players)'}
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {form.category === 'open_ver' && (
+                <p className="text-xs text-neutral-400 border-t border-white/10 pt-3">
+                  {editingLevelId
+                    ? isRu
+                      ? 'Челлендж будет удалён из Main List и перенесён во вкладку Open ver (только название, ID и ник создателя).'
+                      : 'This challenge will be removed from Main List and moved to Open ver (name, ID, and creator only).'
+                    : isRu
+                      ? 'Уровень будет добавлен во вкладку Open ver (только название, ID и ник создателя, без верификатора).'
+                      : 'The level will be added to the Open ver tab (name, ID, and creator only; no verifier).'}
+                </p>
+              )}
 
               {formError && (
                 <div
@@ -1691,12 +1841,20 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                         ? 'Принять и поставить в лист'
                         : 'Accept & place on list'
                       : editingLevelId
-                        ? isRu
-                          ? 'Сохранить изменения'
-                          : 'Save changes'
-                        : isRu
-                          ? 'Поставить в лист'
-                          : 'Place on list'}
+                        ? form.category === 'open_ver'
+                          ? isRu
+                            ? 'Перенести в Open Ver'
+                            : 'Move to Open Ver'
+                          : isRu
+                            ? 'Сохранить изменения'
+                            : 'Save changes'
+                        : form.category === 'open_ver'
+                          ? isRu
+                            ? 'Добавить в Open Ver'
+                            : 'Add to Open Ver'
+                          : isRu
+                            ? 'Поставить в лист'
+                            : 'Place on list'}
                 </button>
               </div>
             </form>

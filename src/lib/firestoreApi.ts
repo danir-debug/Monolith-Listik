@@ -482,6 +482,46 @@ export async function deleteOpenVerificationAdmin(id: string): Promise<void> {
   }
 }
 
+export async function moveLevelToOpenVerAdmin(
+  levelId: string,
+  input: SaveOpenVerificationInput,
+  adminUid: string
+): Promise<string> {
+  const name = input.name.trim();
+  const gdLevelId = input.gdLevelId.trim();
+  const creator = input.creator.trim();
+
+  if (!name || name.length > 80) {
+    throw new Error('Название: от 1 до 80 символов');
+  }
+  if (!/^[0-9]{1,20}$/.test(gdLevelId)) {
+    throw new Error('ID уровня должен содержать только цифры (1–20)');
+  }
+  if (!creator || creator.length > 50) {
+    throw new Error('Ник создателя: от 1 до 50 символов');
+  }
+
+  const openVerId = `ovr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'open_verifications', openVerId), {
+    name,
+    gdLevelId,
+    creator,
+    isOpen: true,
+    createdBy: adminUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.delete(doc(db, 'levels', levelId));
+
+  try {
+    await batch.commit();
+    return openVerId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `open_verifications/${openVerId}`);
+  }
+}
+
 export async function fetchAllLevelsAdmin(): Promise<ListLevel[]> {
   const path = 'levels';
   try {
@@ -881,51 +921,69 @@ export async function deleteRecordAdmin(recordId: string): Promise<void> {
 // ---------- Level Submissions (Submit Level Queue) ----------
 export interface SubmitLevelInput {
   profile: UserProfile;
+  category?: 'main' | 'open_ver';
   name: string;
   creator: string;
-  verifier: string;
+  verifier?: string;
   gdLevelId: string;
-  suggestedPosition: number;
+  suggestedPosition?: number;
   showcaseUrl?: string;
-  verificationUrl: string;
-  lengthSeconds: number;
-  hasEndArt: boolean;
-  endArtSafe: boolean;
+  verificationUrl?: string;
+  lengthSeconds?: number;
+  hasEndArt?: boolean;
+  endArtSafe?: boolean;
 }
 
 export async function submitLevelForReview(
   input: SubmitLevelInput
 ): Promise<string> {
+  const category: 'main' | 'open_ver' =
+    input.category === 'open_ver' ? 'open_ver' : 'main';
   const name = input.name.trim();
   const creator = input.creator.trim();
-  const verifier = input.verifier.trim();
+  const verifier = category === 'open_ver' ? '' : (input.verifier ?? '').trim();
   const gdLevelId = input.gdLevelId.trim();
-  const showcaseUrl = (input.showcaseUrl ?? '').trim();
-  const verificationUrl = input.verificationUrl.trim();
+  const showcaseUrl = category === 'open_ver' ? '' : (input.showcaseUrl ?? '').trim();
+  const verificationUrl =
+    category === 'open_ver' ? '' : (input.verificationUrl ?? '').trim();
+  const suggestedPosition =
+    category === 'open_ver' ? 1 : Number(input.suggestedPosition ?? 1);
+  const lengthSeconds =
+    category === 'open_ver' ? 1 : Number(input.lengthSeconds ?? 0);
+  const hasEndArt = category === 'open_ver' ? false : Boolean(input.hasEndArt);
+  const endArtSafe =
+    category === 'open_ver' ? true : hasEndArt ? Boolean(input.endArtSafe) : true;
 
   if (!name || name.length > 80) throw new Error('Название: от 1 до 80 символов');
   if (!creator || creator.length > 50) throw new Error('Укажите создателя (Creator)');
-  if (!verifier || verifier.length > 50) throw new Error('Укажите кто прошёл (Verifier)');
   if (!/^[0-9]{1,20}$/.test(gdLevelId)) {
     throw new Error('ID уровня должен содержать только цифры (1–20)');
   }
-  if (!Number.isFinite(input.suggestedPosition) || input.suggestedPosition < 1 || input.suggestedPosition > 5000) {
-    throw new Error('Укажите примерную позицию от 1 до 5000');
-  }
-  if (showcaseUrl && !isValidHttpUrl(showcaseUrl)) {
-    throw new Error('Ссылка на showcase должна начинаться с http:// или https://');
-  }
-  if (!isValidHttpUrl(verificationUrl)) {
-    throw new Error('Укажите ссылку на верификацию (https://...)');
-  }
-  if (!Number.isFinite(input.lengthSeconds) || input.lengthSeconds <= 0 || input.lengthSeconds > 600) {
-    throw new Error('Укажите длину уровня в секундах (больше 0)');
-  }
-  if (input.lengthSeconds > 8 && !input.hasEndArt) {
-    throw new Error('Правило 2: уровень длиннее 8 сек разрешён только с end art после 8-й секунды.');
-  }
-  if (input.hasEndArt && !input.endArtSafe) {
-    throw new Error('Правило 3: подтвердите, что в end art нет убийства игрока.');
+
+  if (category === 'main') {
+    if (!verifier || verifier.length > 50) throw new Error('Укажите кто прошёл (Verifier)');
+    if (
+      !Number.isFinite(suggestedPosition) ||
+      suggestedPosition < 1 ||
+      suggestedPosition > 5000
+    ) {
+      throw new Error('Укажите примерную позицию от 1 до 5000');
+    }
+    if (showcaseUrl && !isValidHttpUrl(showcaseUrl)) {
+      throw new Error('Ссылка на showcase должна начинаться с http:// или https://');
+    }
+    if (!isValidHttpUrl(verificationUrl)) {
+      throw new Error('Укажите ссылку на верификацию (https://...)');
+    }
+    if (!Number.isFinite(lengthSeconds) || lengthSeconds <= 0 || lengthSeconds > 600) {
+      throw new Error('Укажите длину уровня в секундах (больше 0)');
+    }
+    if (lengthSeconds > 8 && !hasEndArt) {
+      throw new Error('Правило 2: уровень длиннее 8 сек разрешён только с end art после 8-й секунды.');
+    }
+    if (hasEndArt && !endArtSafe) {
+      throw new Error('Правило 3: подтвердите, что в end art нет убийства игрока.');
+    }
   }
 
   const submissionId = `sub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -936,16 +994,17 @@ export async function submitLevelForReview(
       uid: input.profile.uid,
       submitterName: input.profile.displayName,
       discordHandle: input.profile.discordHandle,
+      category,
       name,
       creator,
       verifier,
       gdLevelId,
-      suggestedPosition: Math.round(input.suggestedPosition),
+      suggestedPosition: Math.round(suggestedPosition),
       showcaseUrl,
       verificationUrl,
-      lengthSeconds: Math.round(input.lengthSeconds * 10) / 10,
-      hasEndArt: input.hasEndArt,
-      endArtSafe: input.hasEndArt ? input.endArtSafe : true,
+      lengthSeconds: Math.round(lengthSeconds * 10) / 10,
+      hasEndArt,
+      endArtSafe,
       status: 'pending',
       reviewerNote: '',
       reviewedBy: '',
@@ -1023,6 +1082,58 @@ export async function rejectLevelSubmissionAdmin(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function approveOpenVerSubmissionAdmin(
+  sub: LevelSubmission,
+  reviewerNote: string,
+  adminUid: string
+): Promise<string> {
+  const name = sub.name.trim();
+  const gdLevelId = sub.gdLevelId.trim();
+  const creator = sub.creator.trim();
+  const cleanNote = reviewerNote.trim().slice(0, 300) || 'Добавлен в Open Ver';
+
+  if (!name || name.length > 80) throw new Error('Название: от 1 до 80 символов');
+  if (!/^[0-9]{1,20}$/.test(gdLevelId)) {
+    throw new Error('ID уровня должен содержать только цифры (1–20)');
+  }
+  if (!creator || creator.length > 50) {
+    throw new Error('Ник создателя: от 1 до 50 символов');
+  }
+
+  const openVerId = `ovr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'open_verifications', openVerId), {
+    name,
+    gdLevelId,
+    creator,
+    isOpen: true,
+    createdBy: adminUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'level_submissions', sub.id), {
+    status: 'approved',
+    reviewerNote: cleanNote,
+    reviewedBy: adminUid,
+    updatedAt: serverTimestamp(),
+  });
+  addNotificationToBatch(batch, {
+    scope: 'personal',
+    recipientUid: sub.uid,
+    kind: 'submission_approved',
+    title: `Ваш уровень «${name}» добавлен в Open Ver`,
+    body: `Creator: ${creator} · ID ${gdLevelId}`,
+    adminUid,
+  });
+
+  try {
+    await batch.commit();
+    return openVerId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `open_verifications/${openVerId}`);
   }
 }
 

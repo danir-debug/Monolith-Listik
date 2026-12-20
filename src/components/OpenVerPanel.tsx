@@ -11,6 +11,9 @@ interface OpenVerPanelProps {
   onGoToList: () => void;
   isAdmin: boolean;
   onOpenAdmin: () => void;
+  isSignedInAndLinked: boolean;
+  onSubmitOpenVer: () => void;
+  onSignInAction: () => void;
 }
 
 export function OpenVerPanel({
@@ -21,6 +24,9 @@ export function OpenVerPanel({
   onGoToList,
   isAdmin,
   onOpenAdmin,
+  isSignedInAndLinked,
+  onSubmitOpenVer,
+  onSignInAction,
 }: OpenVerPanelProps) {
   const { isRu } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
@@ -80,6 +86,13 @@ export function OpenVerPanel({
               className="w-full h-10 pl-10 pr-4 bg-[#0e0e0e] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-500 focus:outline-none focus:border-[#f5f5f5] transition-colors"
             />
           </div>
+          <button
+            type="button"
+            onClick={isSignedInAndLinked ? onSubmitOpenVer : onSignInAction}
+            className="h-10 px-4 bg-[#f5f5f5] text-[#090909] text-xs font-semibold hover:bg-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {isRu ? 'Предложить уровень' : 'Submit level'}
+          </button>
           {isAdmin && (
             <button
               type="button"
@@ -159,11 +172,18 @@ export function OpenVerPanel({
               </button>
             ) : (
               <>
+                <button
+                  type="button"
+                  onClick={isSignedInAndLinked ? onSubmitOpenVer : onSignInAction}
+                  className="h-10 px-5 text-xs font-semibold bg-[#f5f5f5] text-[#090909] hover:bg-white transition-colors cursor-pointer"
+                >
+                  {isRu ? 'Предложить уровень' : 'Submit level'}
+                </button>
                 {isAdmin && (
                   <button
                     type="button"
                     onClick={onOpenAdmin}
-                    className="h-10 px-5 text-xs font-semibold bg-[#f5f5f5] text-[#090909] hover:bg-white transition-colors cursor-pointer"
+                    className="h-10 px-5 text-xs font-medium border border-white/25 text-[#f5f5f5] hover:border-white transition-colors cursor-pointer"
                   >
                     {isRu ? 'Добавить в Admin' : 'Add in Admin'}
                   </button>

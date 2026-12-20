@@ -85,6 +85,7 @@ export interface LevelSubmission {
   uid: string;
   submitterName: string;
   discordHandle: string;
+  category?: 'main' | 'open_ver';
   name: string;
   creator: string;
   verifier: string;
