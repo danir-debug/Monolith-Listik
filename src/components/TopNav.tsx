@@ -21,6 +21,8 @@ interface TopNavProps {
   onMarkNotificationRead: (item: AppNotification) => void;
   onMarkAllNotificationsRead: () => void;
   onDeleteNotification: (id: string) => void;
+  isDiscordAuthUser?: boolean;
+  discordFallbackHandle?: string | null;
 }
 
 export function TopNav({
@@ -39,6 +41,8 @@ export function TopNav({
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
   onDeleteNotification,
+  isDiscordAuthUser = false,
+  discordFallbackHandle,
 }: TopNavProps) {
   const { lang, setLang, toggleLang, isRu } = useI18n();
 
@@ -179,6 +183,20 @@ export function TopNav({
                 title={isRu ? 'Открыть профиль' : 'Open profile'}
               >
                 {profile.discordHandle}
+              </button>
+            ) : isDiscordAuthUser ? (
+              <button
+                type="button"
+                onClick={() => onSelectTab('profile')}
+                aria-current={isProfileActive ? 'page' : undefined}
+                className={`px-3 sm:px-3.5 py-2 text-xs font-mono font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 max-w-[140px] sm:max-w-[180px] truncate focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-2 ${
+                  isProfileActive
+                    ? 'bg-[#f5f5f5] text-[#090909] border-[#f5f5f5]'
+                    : 'border-white/25 text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909]'
+                }`}
+                title={isRu ? 'Открыть профиль' : 'Open profile'}
+              >
+                {discordFallbackHandle || 'Discord'}
               </button>
             ) : (
               <button

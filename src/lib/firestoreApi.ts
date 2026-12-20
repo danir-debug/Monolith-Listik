@@ -30,6 +30,8 @@ import {
   validateDiscordHandle,
   validateDisplayName,
   validateGdUsername,
+  validatePlayerTitle,
+  validateTitleColor,
   validateYoutubeUrl,
 } from './validation';
 
@@ -1048,3 +1050,73 @@ export async function deleteNotificationAdmin(notificationId: string): Promise<v
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export interface UpdatePlayerTitleInput {
+  uid: string;
+  title: string;
+  titleColor: string;
+}
+
+export async function updatePlayerTitleAdmin(
+  input: UpdatePlayerTitleInput
+): Promise<{ title: string; titleColor: string }> {
+  const uid = input.uid.trim();
+  if (!uid || !/^[a-zA-Z0-9_\-]+$/.test(uid)) {
+    throw new Error('Некорректный ID игрока.');
+  }
+
+  const titleCheck = validatePlayerTitle(input.title);
+  if (!titleCheck.valid) {
+    throw new Error(titleCheck.error || 'Некорректный титул.');
+  }
+
+  const colorCheck = validateTitleColor(input.titleColor);
+  if (!colorCheck.valid) {
+    throw new Error(colorCheck.error || 'Некорректный цвет титула.');
+  }
+
+  const nextTitle = titleCheck.normalized;
+  const nextColor = nextTitle ? colorCheck.normalized || '#f5f5f5' : '';
+
+  const userRef = doc(db, 'users', uid);
+  const lbRef = doc(db, 'leaderboard_public', uid);
+
+  let userExists = false;
+  let lbExists = false;
+  try {
+    const [userSnap, lbSnap] = await Promise.all([getDoc(userRef), getDoc(lbRef)]);
+    userExists = userSnap.exists();
+    lbExists = lbSnap.exists();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+  }
+
+  if (!userExists && !lbExists) {
+    throw new Error('Профиль игрока не найден.');
+  }
+
+  const batch = writeBatch(db);
+  if (userExists) {
+    batch.update(userRef, {
+      title: nextTitle,
+      titleColor: nextColor,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  if (lbExists) {
+    batch.update(lbRef, {
+      title: nextTitle,
+      titleColor: nextColor,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `leaderboard_public/${uid}`);
+  }
+
+  return { title: nextTitle, titleColor: nextColor };
+}
+

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowUpRight,
+  Award,
   Check,
   Megaphone,
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,13 +23,24 @@ import {
   fetchAllLevelSubmissionsAdmin,
   fetchAllNotificationsAdmin,
   fetchAllRecordsAdmin,
+  fetchLeaderboardEntries,
   rejectLevelSubmissionAdmin,
   reviewRecordAdmin,
   saveLevelAdmin,
+  updatePlayerTitleAdmin,
 } from '../lib/firestoreApi';
+import {
+  DEFAULT_TITLE_COLOR,
+  TITLE_MAX,
+  sanitizeTitleColor,
+  validatePlayerTitle,
+  validateTitleColor,
+} from '../lib/validation';
+import { PlayerTitleBadge } from './PlayerTitleBadge';
 import type {
   AppNotification,
   CompletionRecord,
+  LeaderboardEntry,
   LevelSubmission,
   ListLevel,
   RecordStatus,
@@ -38,8 +51,21 @@ interface AdminPanelProps {
   onDataChanged: () => void;
 }
 
-type AdminSection = 'records' | 'submissions' | 'levels' | 'announcements';
+type AdminSection = 'records' | 'submissions' | 'levels' | 'titles' | 'announcements';
 type RecordFilter = 'pending' | 'approved' | 'rejected' | 'all';
+
+const TITLE_COLOR_SWATCHES = [
+  '#f5f5f5',
+  '#a3a3a3',
+  '#ef4444',
+  '#f97316',
+  '#eab308',
+  '#22c55e',
+  '#38bdf8',
+  '#6366f1',
+  '#a855f7',
+  '#ec4899',
+];
 
 const STATUS_LABEL_RU: Record<RecordStatus, string> = {
   pending: 'На проверке',
@@ -123,20 +149,29 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
   const [annBody, setAnnBody] = useState('');
   const [postingAnn, setPostingAnn] = useState(false);
 
+  const [players, setPlayers] = useState<LeaderboardEntry[]>([]);
+  const [playerSearch, setPlayerSearch] = useState('');
+  const [selectedPlayerUid, setSelectedPlayerUid] = useState<string | null>(null);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [titleColorDraft, setTitleColorDraft] = useState(DEFAULT_TITLE_COLOR);
+  const [savingTitle, setSavingTitle] = useState(false);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [lvls, recs, subs, notifs] = await Promise.all([
+      const [lvls, recs, subs, notifs, lb] = await Promise.all([
         fetchAllLevelsAdmin(),
         fetchAllRecordsAdmin(),
         fetchAllLevelSubmissionsAdmin(),
         fetchAllNotificationsAdmin(),
+        fetchLeaderboardEntries(),
       ]);
       setLevels(lvls);
       setRecords(recs);
       setSubmissions(subs);
       setNotifications(notifs);
+      setPlayers(lb);
     } catch {
       setError(
         isRu
@@ -171,6 +206,30 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     if (subFilter === 'all') return submissions;
     return submissions.filter((s) => s.status === subFilter);
   }, [submissions, subFilter]);
+
+  const filteredPlayers = useMemo(() => {
+    const q = playerSearch.trim().toLowerCase().replace(/^@+/, '');
+    if (!q) return players;
+    return players.filter(
+      (p) =>
+        p.discordHandle.toLowerCase().replace(/^@+/, '').includes(q) ||
+        p.displayName.toLowerCase().includes(q) ||
+        p.gdUsername.toLowerCase().includes(q)
+    );
+  }, [players, playerSearch]);
+
+  const selectedPlayer = useMemo(
+    () => players.find((p) => p.uid === selectedPlayerUid) ?? null,
+    [players, selectedPlayerUid]
+  );
+
+  function selectPlayerForTitle(player: LeaderboardEntry) {
+    setSelectedPlayerUid(player.uid);
+    setTitleDraft(player.title ?? '');
+    setTitleColorDraft(sanitizeTitleColor(player.titleColor) || DEFAULT_TITLE_COLOR);
+    setError(null);
+    setFeedback(null);
+  }
 
   function openNewLevelForm() {
     setEditingLevelId(null);
@@ -520,6 +579,99 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     }
   }
 
+  async function handleSavePlayerTitle(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedPlayer) return;
+    setFeedback(null);
+    setError(null);
+
+    const titleCheck = validatePlayerTitle(titleDraft);
+    if (!titleCheck.valid) {
+      setError(titleCheck.error || (isRu ? 'Некорректный титул.' : 'Invalid title.'));
+      return;
+    }
+    const colorCheck = validateTitleColor(titleColorDraft);
+    if (!colorCheck.valid) {
+      setError(colorCheck.error || (isRu ? 'Некорректный цвет.' : 'Invalid color.'));
+      return;
+    }
+
+    setSavingTitle(true);
+    try {
+      const saved = await updatePlayerTitleAdmin({
+        uid: selectedPlayer.uid,
+        title: titleCheck.normalized,
+        titleColor: colorCheck.normalized,
+      });
+      setPlayers((prev) =>
+        prev.map((p) =>
+          p.uid === selectedPlayer.uid
+            ? { ...p, title: saved.title, titleColor: saved.titleColor }
+            : p
+        )
+      );
+      setTitleDraft(saved.title);
+      setTitleColorDraft(saved.titleColor || DEFAULT_TITLE_COLOR);
+      setFeedback(
+        saved.title
+          ? isRu
+            ? `Титул «${saved.title}» назначен игроку ${selectedPlayer.discordHandle}.`
+            : `Title “${saved.title}” assigned to ${selectedPlayer.discordHandle}.`
+          : isRu
+            ? `Титул игрока ${selectedPlayer.discordHandle} сброшен.`
+            : `Title cleared for ${selectedPlayer.discordHandle}.`
+      );
+      onDataChanged();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isRu
+            ? 'Не удалось сохранить титул.'
+            : 'Failed to save title.'
+      );
+    } finally {
+      setSavingTitle(false);
+    }
+  }
+
+  async function handleClearPlayerTitle() {
+    if (!selectedPlayer) return;
+    setFeedback(null);
+    setError(null);
+    setSavingTitle(true);
+    try {
+      await updatePlayerTitleAdmin({
+        uid: selectedPlayer.uid,
+        title: '',
+        titleColor: '',
+      });
+      setPlayers((prev) =>
+        prev.map((p) =>
+          p.uid === selectedPlayer.uid ? { ...p, title: '', titleColor: '' } : p
+        )
+      );
+      setTitleDraft('');
+      setTitleColorDraft(DEFAULT_TITLE_COLOR);
+      setFeedback(
+        isRu
+          ? `Титул игрока ${selectedPlayer.discordHandle} удалён.`
+          : `Title removed from ${selectedPlayer.discordHandle}.`
+      );
+      onDataChanged();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isRu
+            ? 'Не удалось удалить титул.'
+            : 'Failed to remove title.'
+      );
+    } finally {
+      setSavingTitle(false);
+    }
+  }
+
   const parsedLenPreview = Number(form.lengthSeconds.replace(',', '.'));
   const needsEndArt = Number.isFinite(parsedLenPreview) && parsedLenPreview > 8;
 
@@ -583,6 +735,19 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
               }`}
             >
               {isRu ? 'Челленджи' : 'Challenges'} ({levels.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === 'titles'}
+              onClick={() => setSection('titles')}
+              className={`px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                section === 'titles'
+                  ? 'bg-[#f5f5f5] text-[#090909] font-semibold'
+                  : 'text-neutral-400 hover:text-[#f5f5f5]'
+              }`}
+            >
+              {isRu ? 'Титулы' : 'Titles'} ({players.length})
             </button>
             <button
               type="button"
@@ -1393,7 +1558,248 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
         </div>
       )}
 
-      {/* ---------- Section 4: Announcements ---------- */}
+      {/* ---------- Section 4: Custom Player Titles ---------- */}
+      {section === 'titles' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-6 space-y-4">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search
+                  className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={playerSearch}
+                  onChange={(e) => setPlayerSearch(e.target.value)}
+                  placeholder={
+                    isRu ? 'Поиск по @discord или нику...' : 'Search by @discord or name...'
+                  }
+                  aria-label={isRu ? 'Поиск игрока по Discord' : 'Search player by Discord'}
+                  className="w-full h-10 pl-10 pr-4 bg-[#0e0e0e] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-500 focus:outline-none focus:border-white transition-colors"
+                />
+              </div>
+              {players.some((p) => p.uid === adminUid) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const me = players.find((p) => p.uid === adminUid);
+                    if (me) selectPlayerForTitle(me);
+                  }}
+                  className="h-10 px-4 border border-white/25 bg-[#0e0e0e] text-xs font-medium text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {isRu ? 'Мой профиль' : 'My profile'}
+                </button>
+              )}
+            </div>
+
+            {loading ? (
+              <div className="h-48 border border-white/10 bg-[#0d0d0d] animate-pulse" />
+            ) : filteredPlayers.length === 0 ? (
+              <div className="border border-white/12 bg-[#0c0c0c] px-6 py-12 text-center text-sm text-neutral-400">
+                {players.length === 0
+                  ? isRu
+                    ? 'В лидерборде пока нет игроков.'
+                    : 'No players found on the leaderboard yet.'
+                  : isRu
+                    ? 'Игрок с таким Discord не найден.'
+                    : 'No player matches this Discord handle.'}
+              </div>
+            ) : (
+              <div className="border border-white/12 divide-y divide-white/10 bg-[#0d0d0d] max-h-[520px] overflow-y-auto">
+                {filteredPlayers.map((player) => {
+                  const isSelected = player.uid === selectedPlayerUid;
+                  const isSelf = player.uid === adminUid;
+                  return (
+                    <button
+                      key={player.uid}
+                      type="button"
+                      onClick={() => selectPlayerForTitle(player)}
+                      className={`w-full text-left p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-white/[0.09] border-l-2 border-l-[#f5f5f5]'
+                          : 'hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-[#f5f5f5] truncate">
+                            {player.displayName}
+                          </span>
+                          {isSelf && (
+                            <span className="text-[11px] text-neutral-400 font-mono">
+                              {isRu ? '(вы)' : '(you)'}
+                            </span>
+                          )}
+                          <PlayerTitleBadge
+                            title={player.title}
+                            titleColor={player.titleColor}
+                          />
+                        </div>
+                        <div className="font-mono text-xs text-neutral-400 truncate">
+                          {player.discordHandle}
+                          {player.gdUsername ? ` · GD: ${player.gdUsername}` : ''}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-mono text-neutral-500 shrink-0">
+                        {isSelected
+                          ? isRu
+                            ? 'Выбран'
+                            : 'Selected'
+                          : isRu
+                            ? 'Изменить'
+                            : 'Edit'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-6">
+            {!selectedPlayer ? (
+              <div className="border border-white/12 bg-[#0c0c0c] p-8 sm:p-10 text-center space-y-2 h-full flex flex-col items-center justify-center min-h-[260px]">
+                <Award className="w-6 h-6 text-neutral-500 mb-1" aria-hidden="true" />
+                <h2 className="font-display text-base font-semibold text-[#f5f5f5]">
+                  {isRu ? 'Выберите игрока' : 'Select a player'}
+                </h2>
+                <p className="text-xs text-neutral-400 max-w-xs leading-relaxed">
+                  {isRu
+                    ? 'Найдите игрока по @discord в списке слева или нажмите «Мой профиль», чтобы задать любой титул и цвет.'
+                    : 'Find a player by @discord on the left or click “My profile” to assign a custom title and color.'}
+                </p>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSavePlayerTitle}
+                className="border border-white/20 bg-[#0e0e0e] p-6 sm:p-7 space-y-5"
+                noValidate
+              >
+                <div className="border-b border-white/10 pb-4 space-y-1">
+                  <div className="text-xs font-mono text-neutral-400">
+                    {selectedPlayer.discordHandle}
+                    {selectedPlayer.uid === adminUid
+                      ? isRu
+                        ? ' · вы'
+                        : ' · you'
+                      : ''}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="font-display text-lg font-semibold text-[#f5f5f5]">
+                      {selectedPlayer.displayName}
+                    </h2>
+                    <PlayerTitleBadge
+                      title={titleDraft}
+                      titleColor={titleColorDraft}
+                      size="sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="admin-player-title"
+                    className="flex items-center justify-between text-xs text-neutral-300"
+                  >
+                    <span>{isRu ? 'Текст титула' : 'Title text'}</span>
+                    <span className="font-mono text-neutral-500 tabular-nums">
+                      {titleDraft.trim().length}/{TITLE_MAX}
+                    </span>
+                  </label>
+                  <input
+                    id="admin-player-title"
+                    type="text"
+                    maxLength={TITLE_MAX}
+                    value={titleDraft}
+                    onChange={(e) => setTitleDraft(e.target.value)}
+                    placeholder={
+                      isRu ? 'Например: Owner, Creator, Pro...' : 'e.g. Owner, Creator, Pro...'
+                    }
+                    className="w-full h-10 px-3 bg-[#090909] border border-white/15 text-sm text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
+                  />
+                </div>
+
+                <div className="space-y-2.5">
+                  <label
+                    htmlFor="admin-title-color-hex"
+                    className="block text-xs text-neutral-300"
+                  >
+                    {isRu ? 'Цвет титула (HEX)' : 'Title color (HEX)'}
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="color"
+                      aria-label={isRu ? 'Выбрать цвет титула' : 'Pick title color'}
+                      value={sanitizeTitleColor(titleColorDraft) || DEFAULT_TITLE_COLOR}
+                      onChange={(e) => setTitleColorDraft(e.target.value)}
+                      className="w-11 h-10 bg-[#090909] border border-white/25 cursor-pointer p-0.5 shrink-0"
+                    />
+                    <input
+                      id="admin-title-color-hex"
+                      type="text"
+                      maxLength={7}
+                      value={titleColorDraft}
+                      onChange={(e) => setTitleColorDraft(e.target.value)}
+                      placeholder="#f5f5f5"
+                      spellCheck={false}
+                      className="w-36 h-10 px-3 bg-[#090909] border border-white/15 text-sm font-mono text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {TITLE_COLOR_SWATCHES.map((swatch) => {
+                      const active =
+                        (sanitizeTitleColor(titleColorDraft) || DEFAULT_TITLE_COLOR) ===
+                        swatch;
+                      return (
+                        <button
+                          key={swatch}
+                          type="button"
+                          onClick={() => setTitleColorDraft(swatch)}
+                          title={swatch}
+                          aria-label={swatch}
+                          className={`w-6 h-6 border transition-transform cursor-pointer ${
+                            active
+                              ? 'border-white scale-110'
+                              : 'border-white/20 hover:border-white/60'
+                          }`}
+                          style={{ backgroundColor: swatch }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={handleClearPlayerTitle}
+                    disabled={savingTitle || !selectedPlayer.title}
+                    className="h-10 px-4 border border-white/20 text-xs text-neutral-300 hover:text-[#f5f5f5] hover:border-white/50 disabled:opacity-40 transition-colors cursor-pointer"
+                  >
+                    {isRu ? 'Убрать титул' : 'Remove title'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingTitle}
+                    className="h-10 px-6 bg-[#f5f5f5] text-[#090909] text-xs font-semibold hover:bg-white disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {savingTitle
+                      ? isRu
+                        ? 'Сохранение...'
+                        : 'Saving...'
+                      : isRu
+                        ? 'Сохранить титул'
+                        : 'Save title'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ---------- Section 5: Announcements ---------- */}
       {section === 'announcements' && (
         <div className="space-y-6">
           <form

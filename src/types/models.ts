@@ -16,6 +16,8 @@ export interface UserProfile {
   gdUsername: string;
   bio: string;
   youtubeUrl?: string;
+  title?: string;
+  titleColor?: string;
   points: number;
   completionsCount: number;
   createdAt?: Timestamp;
@@ -30,6 +32,8 @@ export interface LeaderboardEntry {
   gdUsername: string;
   bio: string;
   youtubeUrl?: string;
+  title?: string;
+  titleColor?: string;
   points: number;
   completionsCount: number;
   isPublic: true;

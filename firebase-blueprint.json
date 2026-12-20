@@ -52,6 +52,15 @@
           "maxLength": 500,
           "pattern": "^$|^https?://([a-zA-Z0-9-]+\\.)?(youtube\\.com|youtu\\.be)(/.*)?$"
         },
+        "title": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "titleColor": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^$|^#[0-9a-fA-F]{6}$"
+        },
         "points": {
           "type": "number"
         },
@@ -121,6 +130,15 @@
           "type": "string",
           "maxLength": 500,
           "pattern": "^$|^https?://([a-zA-Z0-9-]+\\.)?(youtube\\.com|youtu\\.be)(/.*)?$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "titleColor": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^$|^#[0-9a-fA-F]{6}$"
         },
         "points": {
           "type": "number"

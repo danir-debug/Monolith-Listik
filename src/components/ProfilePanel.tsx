@@ -16,6 +16,7 @@ import { updateLinkedProfile } from '../lib/firestoreApi';
 import { useI18n } from '../lib/i18n';
 import { DiscordIcon } from './DiscordIcon';
 import { GoogleIcon } from './GoogleIcon';
+import { PlayerTitleBadge } from './PlayerTitleBadge';
 import {
   PHOTO_URL_MAX,
   YOUTUBE_URL_MAX,
@@ -123,6 +124,8 @@ interface ProfilePanelProps {
   onProfileUpdated: (profile: UserProfile) => void;
   onOpenGate: () => void;
   discordAvatarUrl?: string | null;
+  isDiscordAuthUser?: boolean;
+  discordFallbackHandle?: string | null;
 }
 
 export function ProfilePanel({
@@ -143,6 +146,8 @@ export function ProfilePanel({
   onProfileUpdated,
   onOpenGate,
   discordAvatarUrl,
+  isDiscordAuthUser = false,
+  discordFallbackHandle,
 }: ProfilePanelProps) {
   const { isRu } = useI18n();
   const [displayName, setDisplayName] = useState('');
@@ -297,7 +302,47 @@ export function ProfilePanel({
     );
   }
 
-  // Signed-in but Discord not linked yet
+  // Signed-in via Discord while profile finishes syncing (no "Link Discord" banner)
+  if (!profile && isDiscordAuthUser) {
+    return (
+      <section className="animate-panel-enter">
+        <div className="max-w-xl mx-auto border border-white/20 bg-[#0e0e0e] p-8 sm:p-10 space-y-6 text-center">
+          <div className="space-y-2">
+            <p className="text-xs font-mono text-neutral-400">
+              {discordFallbackHandle || 'Discord'}
+            </p>
+            <h1 className="font-display text-2xl font-semibold text-[#f5f5f5]">
+              {authError
+                ? isRu
+                  ? 'Не удалось загрузить профиль'
+                  : 'Could not load profile'
+                : isRu
+                  ? 'Настройка профиля…'
+                  : 'Setting up profile…'}
+            </h1>
+            <p className="text-sm text-neutral-300 leading-relaxed">
+              {authError
+                ? authError
+                : isRu
+                  ? 'Вы вошли через Discord. Данные профиля синхронизируются.'
+                  : 'You are signed in with Discord. Syncing your profile data.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="h-11 px-5 text-xs font-medium border border-white/20 text-neutral-300 hover:text-[#f5f5f5] hover:border-white transition-colors cursor-pointer"
+            >
+              {isRu ? 'Выйти' : 'Sign out'}
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // Signed-in via Google, Discord not linked yet
   if (!profile) {
     return (
       <section className="animate-panel-enter">
@@ -589,9 +634,16 @@ export function ProfilePanel({
             </span>
           </button>
           <div className="min-w-0 space-y-1.5">
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#f5f5f5] truncate">
-              {profile.displayName}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#f5f5f5] truncate">
+                {profile.displayName}
+              </h1>
+              <PlayerTitleBadge
+                title={profile.title}
+                titleColor={profile.titleColor}
+                size="sm"
+              />
+            </div>
             <div className="flex flex-wrap items-center gap-2.5 text-sm">
               <button
                 type="button"

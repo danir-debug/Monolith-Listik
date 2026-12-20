@@ -11,6 +11,9 @@ export const PHOTO_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-
 export const GD_USERNAME_MAX = 32;
 export const YOUTUBE_URL_MAX = 500;
 export const YOUTUBE_URL_REGEX = /^https?:\/\/([a-zA-Z0-9-]+\.)?(youtube\.com|youtu\.be)(\/.*)?$/;
+export const TITLE_MAX = 32;
+export const TITLE_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+export const DEFAULT_TITLE_COLOR = '#f5f5f5';
 
 export interface ValidationResult {
   valid: boolean;
@@ -229,3 +232,37 @@ export function sanitizeYoutubeUrl(rawUrl: string | null | undefined): string {
   const result = validateYoutubeUrl(rawUrl);
   return result.valid ? result.normalized : '';
 }
+
+export function validatePlayerTitle(rawInput: string): ValidationResult {
+  const normalized = rawInput.trim();
+  if (normalized.length > TITLE_MAX) {
+    return {
+      valid: false,
+      normalized: normalized.slice(0, TITLE_MAX),
+      error: `Титул не должен превышать ${TITLE_MAX} символов`,
+    };
+  }
+  return { valid: true, normalized };
+}
+
+export function validateTitleColor(rawInput: string): ValidationResult {
+  const normalized = rawInput.trim();
+  if (!normalized) {
+    return { valid: true, normalized: '' };
+  }
+  if (!TITLE_COLOR_REGEX.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Укажите цвет в формате #RRGGBB (например, #f5f5f5)',
+    };
+  }
+  return { valid: true, normalized: normalized.toLowerCase() };
+}
+
+export function sanitizeTitleColor(rawColor: string | null | undefined): string {
+  const trimmed = (rawColor ?? '').trim();
+  if (!trimmed || !TITLE_COLOR_REGEX.test(trimmed)) return '';
+  return trimmed.toLowerCase();
+}
+

@@ -87,6 +87,14 @@ service cloud.firestore {
       );
     }
 
+    function isValidTitle(title) {
+      return title is string && title.size() <= 32;
+    }
+
+    function isValidTitleColor(color) {
+      return color is string && (color.size() == 0 || color.matches('^#[0-9a-fA-F]{6}$'));
+    }
+
     function isValidUser(data) {
       return data.keys().hasAll([
           'uid',
@@ -112,6 +120,8 @@ service cloud.firestore {
           'gdUsername',
           'bio',
           'youtubeUrl',
+          'title',
+          'titleColor',
           'points',
           'completionsCount',
           'createdAt',
@@ -126,6 +136,8 @@ service cloud.firestore {
         && data.gdUsername is string && data.gdUsername.size() <= 32 && data.gdUsername.matches('^[a-zA-Z0-9 _\\-]{0,32}$')
         && data.bio is string && data.bio.size() <= 240
         && (!('youtubeUrl' in data) || isValidYoutubeUrl(data.youtubeUrl))
+        && (!('title' in data) || isValidTitle(data.title))
+        && (!('titleColor' in data) || isValidTitleColor(data.titleColor))
         && data.points is number && data.points >= 0 && data.points <= 1000000
         && data.completionsCount is number && data.completionsCount >= 0 && data.completionsCount <= 10000
         && data.createdAt is timestamp
@@ -154,6 +166,8 @@ service cloud.firestore {
           'gdUsername',
           'bio',
           'youtubeUrl',
+          'title',
+          'titleColor',
           'points',
           'completionsCount',
           'isPublic',
@@ -167,6 +181,8 @@ service cloud.firestore {
         && data.gdUsername is string && data.gdUsername.size() <= 32 && data.gdUsername.matches('^[a-zA-Z0-9 _\\-]{0,32}$')
         && data.bio is string && data.bio.size() <= 240
         && (!('youtubeUrl' in data) || isValidYoutubeUrl(data.youtubeUrl))
+        && (!('title' in data) || isValidTitle(data.title))
+        && (!('titleColor' in data) || isValidTitleColor(data.titleColor))
         && data.points is number && data.points >= 0 && data.points <= 1000000
         && data.completionsCount is number && data.completionsCount >= 0 && data.completionsCount <= 10000
         && data.isPublic is bool && data.isPublic == true
@@ -407,6 +423,8 @@ service cloud.firestore {
         && incoming().email == request.auth.token.email
         && incoming().points == 0
         && incoming().completionsCount == 0
+        && (!('title' in incoming()) || incoming().title == '')
+        && (!('titleColor' in incoming()) || incoming().titleColor == '')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/leaderboard_public/$(userId))
@@ -423,7 +441,7 @@ service cloud.firestore {
             && incoming().uid == existing().uid
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completionsCount', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completionsCount', 'title', 'titleColor', 'updatedAt'])
           )
           || (
             isOwner(userId)
@@ -456,6 +474,8 @@ service cloud.firestore {
         && incoming().uid == request.auth.uid
         && incoming().points == 0
         && incoming().completionsCount == 0
+        && (!('title' in incoming()) || incoming().title == '')
+        && (!('titleColor' in incoming()) || incoming().titleColor == '')
         && incoming().isPublic == true
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -470,7 +490,7 @@ service cloud.firestore {
             && incoming().uid == existing().uid
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completionsCount', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completionsCount', 'title', 'titleColor', 'updatedAt'])
           )
           || (
             isOwner(userId)

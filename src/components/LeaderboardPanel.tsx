@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, RefreshCw, Search, X, Youtube } from 'lucide
 import { useI18n } from '../lib/i18n';
 import { sanitizeYoutubeUrl } from '../lib/validation';
 import type { LeaderboardEntry } from '../types/models';
+import { PlayerTitleBadge } from './PlayerTitleBadge';
 
 const FALLBACK_AVATAR = '/src/assets/images/gd_profile_cube_1797689375645.jpg';
 
@@ -219,7 +220,7 @@ export function LeaderboardPanel({
                           className="w-9 h-9 object-cover grayscale border border-white/15 shrink-0 bg-[#151515]"
                         />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2 text-sm font-semibold text-[#f5f5f5] truncate">
+                          <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#f5f5f5]">
                             <span className="truncate">
                               {entry.displayName}
                               {isMe && (
@@ -228,6 +229,10 @@ export function LeaderboardPanel({
                                 </span>
                               )}
                             </span>
+                            <PlayerTitleBadge
+                              title={entry.title}
+                              titleColor={entry.titleColor}
+                            />
                             {safeYt && (
                               <a
                                 href={safeYt}
@@ -301,9 +306,16 @@ export function LeaderboardPanel({
                   <div className="text-xs font-mono text-neutral-400 tabular-nums">
                     {isRu ? `Место #${String(selected.rank).padStart(2, '0')}` : `Rank #${String(selected.rank).padStart(2, '0')}`}
                   </div>
-                  <h3 className="font-display text-lg font-semibold text-[#f5f5f5] truncate">
-                    {selected.displayName}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-lg font-semibold text-[#f5f5f5] truncate">
+                      {selected.displayName}
+                    </h3>
+                    <PlayerTitleBadge
+                      title={selected.title}
+                      titleColor={selected.titleColor}
+                      size="sm"
+                    />
+                  </div>
                   {selected.gdUsername && (
                     <div className="text-xs text-neutral-400 truncate">
                       GD: {selected.gdUsername}

@@ -405,6 +405,27 @@ function MonolithApp() {
                 // Ignore
               }
             }
+            if (!resolvedDiscord) {
+              const rawHandle = String(claims['discordHandle']).trim();
+              const normalizedHandle = rawHandle.startsWith('@')
+                ? rawHandle.toLowerCase()
+                : `@${rawHandle.toLowerCase()}`;
+              const emailFromClaim =
+                typeof claims['email'] === 'string' && claims['email']
+                  ? claims['email']
+                  : user.email || '';
+              if (emailFromClaim) {
+                resolvedDiscord = {
+                  discordId: user.uid.replace(/^discord_/, ''),
+                  username: normalizedHandle.slice(1),
+                  discordHandle: normalizedHandle,
+                  displayName: user.displayName || normalizedHandle.slice(1),
+                  photoURL: user.photoURL || '',
+                  email: emailFromClaim,
+                  emailVerified: true,
+                };
+              }
+            }
             if (resolvedDiscord) {
               const created = await autoLinkDiscordProfile(user, resolvedDiscord);
               setProfile(created);
@@ -657,15 +678,33 @@ function MonolithApp() {
     }
   }, [isRu]);
 
+  const isDiscordAuthUser = useMemo(
+    () =>
+      Boolean(
+        authUser &&
+          (authUser.uid.startsWith('discord_') || tokenClaims?.['provider'] === 'discord')
+      ),
+    [authUser, tokenClaims]
+  );
+
+  const discordFallbackHandle = useMemo(() => {
+    if (discordUser?.discordHandle) return discordUser.discordHandle;
+    if (typeof tokenClaims?.['discordHandle'] === 'string' && tokenClaims['discordHandle'].trim()) {
+      const h = tokenClaims['discordHandle'].trim();
+      return h.startsWith('@') ? h : `@${h}`;
+    }
+    return null;
+  }, [discordUser, tokenClaims]);
+
   const handleSignInAction = useCallback(() => {
     if (!authUser) {
       setActiveTab('profile');
-    } else if (!profile) {
+    } else if (!profile && !isDiscordAuthUser) {
       setGateDismissedForSession(false);
     } else {
       setActiveTab('profile');
     }
-  }, [authUser, profile]);
+  }, [authUser, profile, isDiscordAuthUser]);
 
   const handleOpenSubmitRecord = useCallback((levelId?: string) => {
     setSubmitLevelId(levelId);
@@ -692,7 +731,12 @@ function MonolithApp() {
   );
 
   const mustShowDiscordGate =
-    authReady && profileLoaded && Boolean(authUser) && !profile && !gateDismissedForSession;
+    authReady &&
+    profileLoaded &&
+    Boolean(authUser) &&
+    !profile &&
+    !isDiscordAuthUser &&
+    !gateDismissedForSession;
 
   return (
     <div className="min-h-screen flex flex-col bg-transparent text-[#f5f5f5]">
@@ -717,6 +761,8 @@ function MonolithApp() {
         onMarkNotificationRead={handleMarkNotificationRead}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onDeleteNotification={handleDeleteNotification}
+        isDiscordAuthUser={isDiscordAuthUser}
+        discordFallbackHandle={discordFallbackHandle}
       />
 
       <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
@@ -782,6 +828,8 @@ function MonolithApp() {
             onProfileUpdated={handleProfileUpdated}
             onOpenGate={() => setGateDismissedForSession(false)}
             discordAvatarUrl={discordUser?.photoURL}
+            isDiscordAuthUser={isDiscordAuthUser}
+            discordFallbackHandle={discordFallbackHandle}
           />
         )}
 
