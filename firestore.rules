@@ -536,8 +536,8 @@ service cloud.firestore {
 
     // ---------- /levels/{levelId} (Geometry Dash Challenge List) ----------
     match /levels/{levelId} {
-      allow get: if isValidId(levelId) && (resource.data.isPublished == true || isAdmin());
-      allow list: if resource.data.isPublished == true || isAdmin();
+      allow get: if isValidId(levelId) && (resource.data.isPublished == true || resource.data.isPublished == false || isAdmin());
+      allow list: if resource.data.isPublished == true || resource.data.isPublished == false || isAdmin();
 
       allow create: if isAdmin()
         && isValidId(levelId)
@@ -605,8 +605,8 @@ service cloud.firestore {
 
     // ---------- /level_submissions/{submissionId} (Submit Level Queue) ----------
     match /level_submissions/{submissionId} {
-      allow get: if isValidId(submissionId) && (isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid));
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(submissionId) && (resource.data.status == 'pending' || isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid));
+      allow list: if resource.data.status == 'pending' || isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
 
       allow create: if isVerifiedUser()
         && isValidId(submissionId)

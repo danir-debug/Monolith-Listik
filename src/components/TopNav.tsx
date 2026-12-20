@@ -48,6 +48,7 @@ export function TopNav({
 
   const navItems: { id: PanelTab; label: string }[] = [
     { id: 'list', label: 'Main List' },
+    { id: 'soon', label: 'Soon' },
     { id: 'leaderboard', label: isRu ? 'Лидерборд' : 'Leaderboard' },
     ...(isAdmin ? [{ id: 'admin' as PanelTab, label: 'Admin' }] : []),
   ];
@@ -214,7 +215,7 @@ export function TopNav({
         <nav
           aria-label={isRu ? 'Мобильная навигация' : 'Mobile navigation'}
           className={`md:hidden grid border-t border-white/10 ${
-            isAdmin ? 'grid-cols-3' : 'grid-cols-2'
+            isAdmin ? 'grid-cols-4' : 'grid-cols-3'
           }`}
         >
           {navItems.map((item) => {

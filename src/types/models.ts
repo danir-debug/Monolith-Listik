@@ -1,6 +1,6 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type PanelTab = 'list' | 'leaderboard' | 'profile' | 'admin';
+export type PanelTab = 'list' | 'soon' | 'leaderboard' | 'profile' | 'admin';
 
 export type ListTier = 'all' | 'main' | 'extended' | 'legacy';
 

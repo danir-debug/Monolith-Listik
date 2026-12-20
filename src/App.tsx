@@ -12,6 +12,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { ListPanel } from './components/ListPanel';
 import { ProfilePanel } from './components/ProfilePanel';
+import { SoonPanel } from './components/SoonPanel';
 import { SubmitLevelModal } from './components/SubmitLevelModal';
 import { SubmitRecordModal } from './components/SubmitRecordModal';
 import { TopNav } from './components/TopNav';
@@ -26,6 +27,7 @@ import {
   fetchLeaderboardEntries,
   fetchMyLevelSubmissions,
   fetchMyRecords,
+  fetchPendingSoonLevels,
   fetchPersonalNotifications,
   fetchPublishedLevels,
   getUserProfile,
@@ -96,6 +98,11 @@ function MonolithApp() {
   const [levelsLoading, setLevelsLoading] = useState(true);
   const [levelsError, setLevelsError] = useState<string | null>(null);
 
+  const [soonDrafts, setSoonDrafts] = useState<ListLevel[]>([]);
+  const [soonSubmissions, setSoonSubmissions] = useState<LevelSubmission[]>([]);
+  const [soonLoading, setSoonLoading] = useState(true);
+  const [soonError, setSoonError] = useState<string | null>(null);
+
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
@@ -143,6 +150,24 @@ function MonolithApp() {
       );
     } finally {
       setLevelsLoading(false);
+    }
+  }, [isRu]);
+
+  const loadSoonLevels = useCallback(async () => {
+    setSoonLoading(true);
+    setSoonError(null);
+    try {
+      const data = await fetchPendingSoonLevels();
+      setSoonDrafts(data.drafts);
+      setSoonSubmissions(data.submissions);
+    } catch {
+      setSoonError(
+        isRu
+          ? 'Не удалось загрузить уровни на проверке.'
+          : 'Failed to load levels pending verification.'
+      );
+    } finally {
+      setSoonLoading(false);
     }
   }, [isRu]);
 
@@ -310,9 +335,10 @@ function MonolithApp() {
 
   useEffect(() => {
     void loadLevels();
+    void loadSoonLevels();
     void loadLeaderboard();
     void loadNotifications(null, false);
-  }, [loadLevels, loadLeaderboard, loadNotifications]);
+  }, [loadLevels, loadSoonLevels, loadLeaderboard, loadNotifications]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -474,6 +500,7 @@ function MonolithApp() {
 
   const refreshAfterAdminChange = useCallback(() => {
     void loadLevels();
+    void loadSoonLevels();
     void loadLeaderboard();
     void loadNotifications(
       authUser?.uid ?? null,
@@ -488,6 +515,7 @@ function MonolithApp() {
     }
   }, [
     loadLevels,
+    loadSoonLevels,
     loadLeaderboard,
     loadNotifications,
     loadMyRecords,
@@ -797,6 +825,19 @@ function MonolithApp() {
           />
         )}
 
+        {activeTab === 'soon' && (
+          <SoonPanel
+            drafts={soonDrafts}
+            submissions={soonSubmissions}
+            loading={soonLoading}
+            error={soonError}
+            onRefresh={loadSoonLevels}
+            onSubmitLevel={() => setSubmitLevelModalOpen(true)}
+            onGoToList={() => setActiveTab('list')}
+            isSignedInAndLinked={Boolean(authUser && profile)}
+          />
+        )}
+
         {activeTab === 'leaderboard' && (
           <LeaderboardPanel
             entries={leaderboard}
@@ -851,6 +892,13 @@ function MonolithApp() {
               className="hover:text-[#f5f5f5] transition-colors cursor-pointer"
             >
               Main List
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('soon')}
+              className="hover:text-[#f5f5f5] transition-colors cursor-pointer"
+            >
+              Soon
             </button>
             <button
               type="button"
@@ -911,6 +959,7 @@ function MonolithApp() {
           profile={profile}
           onClose={() => setSubmitLevelModalOpen(false)}
           onSubmitted={() => {
+            void loadSoonLevels();
             if (authUser) {
               void loadMySubmissions(authUser.uid);
             }

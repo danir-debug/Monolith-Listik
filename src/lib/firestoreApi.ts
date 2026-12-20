@@ -398,6 +398,66 @@ export async function fetchPublishedLevels(): Promise<ListLevel[]> {
   }
 }
 
+export interface SoonLevelsData {
+  drafts: ListLevel[];
+  submissions: LevelSubmission[];
+}
+
+export async function fetchPendingSoonLevels(): Promise<SoonLevelsData> {
+  try {
+    const [draftSnap, subSnap] = await Promise.all([
+      getDocs(
+        query(collection(db, 'levels'), where('isPublished', '==', false), limit(100))
+      ),
+      getDocs(
+        query(
+          collection(db, 'level_submissions'),
+          where('status', '==', 'pending'),
+          limit(100)
+        )
+      ),
+    ]);
+
+    const drafts = draftSnap.docs.map((d) => {
+      const data = d.data() as Partial<ListLevel>;
+      return {
+        id: d.id,
+        position: data.position ?? 1,
+        name: data.name ?? '',
+        creator: data.creator ?? '',
+        verifier: data.verifier ?? '',
+        gdLevelId: data.gdLevelId ?? '',
+        videoUrl: data.videoUrl ?? '',
+        showcaseUrl: data.showcaseUrl ?? '',
+        tier: data.tier ?? 'main',
+        points: data.points ?? 0,
+        lengthSeconds: data.lengthSeconds ?? 8,
+        hasEndArt: Boolean(data.hasEndArt),
+        endArtSafe: data.endArtSafe !== false,
+        isPublished: false,
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      } satisfies ListLevel;
+    });
+    drafts.sort((a, b) => a.position - b.position);
+
+    const submissions = subSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<LevelSubmission, 'id'>),
+    }));
+    submissions.sort((a, b) => {
+      if (a.suggestedPosition !== b.suggestedPosition) {
+        return a.suggestedPosition - b.suggestedPosition;
+      }
+      return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+    });
+
+    return { drafts, submissions };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'level_submissions');
+  }
+}
+
 export async function fetchAllLevelsAdmin(): Promise<ListLevel[]> {
   const path = 'levels';
   try {

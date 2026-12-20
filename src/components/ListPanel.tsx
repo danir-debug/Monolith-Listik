@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Search } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Search } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
+import { sanitizeHttpUrl } from '../lib/validation';
 import type { ListLevel } from '../types/models';
 import { LogoMark } from './LogoMark';
 
@@ -327,28 +328,42 @@ export function ListPanel({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {level.showcaseUrl && (
-                    <a
-                      href={level.showcaseUrl}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="h-9 px-3 border border-white/20 text-xs font-medium text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <span>Showcase</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </a>
-                  )}
-                  {level.videoUrl && (
-                    <a
-                      href={level.videoUrl}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="h-9 px-3 border border-white/20 text-xs font-medium text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <span>{isRu ? 'Верификация' : 'Verification'}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </a>
-                  )}
+                  {(() => {
+                    const safeShowcase = sanitizeHttpUrl(level.showcaseUrl);
+                    const safeVerified = sanitizeHttpUrl(level.videoUrl);
+                    return (
+                      <>
+                        {safeShowcase && (
+                          <a
+                            href={safeShowcase}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="h-9 px-3 border border-white/20 text-xs font-medium text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <span>Showcase</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </a>
+                        )}
+                        {safeVerified && (
+                          <a
+                            href={safeVerified}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            title={
+                              isRu
+                                ? 'Открыть прохождение (верификацию)'
+                                : 'Open verification playthrough'
+                            }
+                            className="h-9 px-3 border border-white/30 bg-white/[0.06] text-xs font-semibold text-[#f5f5f5] hover:bg-[#f5f5f5] hover:text-[#090909] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Verified</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </a>
+                        )}
+                      </>
+                    );
+                  })()}
                   {isSignedInAndLinked && (
                     <button
                       type="button"
