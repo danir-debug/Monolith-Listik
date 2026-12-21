@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, CheckCircle2, Search } from 'lucide-react';
+import { ArrowUpRight, Check, CheckCircle2, Copy, Search } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { sanitizeHttpUrl } from '../lib/validation';
 import type { ListLevel } from '../types/models';
@@ -33,6 +33,17 @@ export function ListPanel({
   const { isRu } = useI18n();
   const [queryText, setQueryText] = useState('');
   const [bannerFailed, setBannerFailed] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  async function handleCopyLevelId(gdLevelId: string, key: string) {
+    try {
+      await navigator.clipboard.writeText(gdLevelId);
+      setCopiedId(key);
+      window.setTimeout(() => setCopiedId((prev) => (prev === key ? null : prev)), 1800);
+    } catch {
+      // Clipboard API may be unavailable
+    }
+  }
 
   const filteredLevels = useMemo(() => {
     const q = queryText.trim().toLowerCase();
@@ -348,7 +359,29 @@ export function ListPanel({
                       </>
                     )}
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">ID {level.gdLevelId}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLevelId(level.gdLevelId, level.id)}
+                      title={isRu ? 'Скопировать ID уровня' : 'Copy level ID'}
+                      aria-label={
+                        isRu
+                          ? `Скопировать ID уровня ${level.gdLevelId}`
+                          : `Copy level ID ${level.gdLevelId}`
+                      }
+                      className="inline-flex items-center gap-1.5 border border-white/15 bg-white/[0.03] px-2 py-0.5 font-mono tabular-nums text-neutral-300 hover:bg-[#f5f5f5] hover:text-[#090909] hover:border-[#f5f5f5] transition-colors cursor-pointer"
+                    >
+                      {copiedId === level.id ? (
+                        <>
+                          <Check className="w-3 h-3" aria-hidden="true" />
+                          <span>{isRu ? 'Скопировано' : 'Copied'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>ID {level.gdLevelId}</span>
+                          <Copy className="w-3 h-3" aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>
