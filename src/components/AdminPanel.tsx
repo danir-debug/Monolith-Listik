@@ -152,6 +152,7 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
   const [recordFilter, setRecordFilter] = useState<RecordFilter>('pending');
   const [subFilter, setSubFilter] = useState<RecordFilter>('pending');
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [subCodeDrafts, setSubCodeDrafts] = useState<Record<string, string>>({});
   const [subNoteDrafts, setSubNoteDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -566,17 +567,27 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
     setBusyId(sub.id);
     setFeedback(null);
     setError(null);
+    const code = (subCodeDrafts[sub.id] ?? '').trim();
+    const reason = (subNoteDrafts[sub.id] ?? sub.reviewerNote ?? '').trim();
+    const combinedNote = (code && reason
+      ? `${code} — ${reason}`
+      : code || reason
+    ).slice(0, 300);
     try {
       await rejectLevelSubmissionAdmin(
         sub.id,
-        subNoteDrafts[sub.id] ?? sub.reviewerNote ?? '',
+        combinedNote,
         adminUid,
         { uid: sub.uid, name: sub.name }
       );
       setFeedback(
-        isRu
-          ? `Заявка на уровень «${sub.name}» отклонена, автор уведомлён.`
-          : `Level submission “${sub.name}” rejected and author notified.`
+        combinedNote
+          ? isRu
+            ? `Заявка на уровень «${sub.name}» отклонена (${combinedNote}), автор уведомлён.`
+            : `Level submission “${sub.name}” rejected (${combinedNote}) and author notified.`
+          : isRu
+            ? `Заявка на уровень «${sub.name}» отклонена, автор уведомлён.`
+            : `Level submission “${sub.name}” rejected and author notified.`
       );
       await loadAll();
       onDataChanged();
@@ -1298,6 +1309,13 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
       {/* ---------- Section 2: Level Submissions Queue ---------- */}
       {section === 'submissions' && (
         <div className="space-y-6">
+          <datalist id="rejection-reason-codes">
+            <option value="2.5">
+              {isRu
+                ? 'Нехватка пруфов (нет чит-индикатора, кликов, CPS)'
+                : 'Insufficient proof (missing cheat indicator, clicks, CPS)'}
+            </option>
+          </datalist>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex border border-white/12 bg-[#0d0d0d] p-1 overflow-x-auto max-w-full">
               {(
@@ -1440,7 +1458,22 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                       </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-1">
+                      <input
+                        type="text"
+                        list="rejection-reason-codes"
+                        value={subCodeDrafts[sub.id] ?? ''}
+                        onChange={(e) =>
+                          setSubCodeDrafts((prev) => ({
+                            ...prev,
+                            [sub.id]: e.target.value,
+                          }))
+                        }
+                        placeholder={isRu ? 'Пункт (напр. 2.5)' : 'Code (e.g. 2.5)'}
+                        aria-label={isRu ? 'Пункт причины отказа' : 'Rejection rule code'}
+                        maxLength={40}
+                        className="w-full sm:w-36 h-9 px-3 bg-[#090909] border border-white/12 text-xs font-mono text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white/40 shrink-0"
+                      />
                       <input
                         type="text"
                         value={draft}
@@ -1452,10 +1485,11 @@ export function AdminPanel({ adminUid, onDataChanged }: AdminPanelProps) {
                         }
                         placeholder={
                           isRu
-                            ? 'Комментарий модератора (необязательно)'
-                            : 'Reviewer note (optional)'
+                            ? 'Причина отказа (напр. нету кликов)'
+                            : 'Rejection reason (e.g. no clicks)'
                         }
-                        maxLength={300}
+                        aria-label={isRu ? 'Причина отказа' : 'Rejection reason'}
+                        maxLength={250}
                         className="flex-1 h-9 px-3 bg-[#090909] border border-white/12 text-xs text-[#f5f5f5] placeholder:text-neutral-600 focus:outline-none focus:border-white/40"
                       />
                       <div className="flex items-center gap-2 shrink-0">

@@ -104,54 +104,89 @@ export function ListPanel({
         </div>
       </div>
 
-      {/* Challenge List Rules */}
-      <div className="border border-white/12 bg-[#0c0c0c]" aria-label={isRu ? 'Правила челлендж листа' : 'Challenge list rules'}>
-        <div className="px-6 py-3.5 border-b border-white/10 flex items-center justify-between gap-4">
-          <h2 className="font-display text-sm font-semibold tracking-tight text-[#f5f5f5]">
-            {isRu ? 'Правила челленджей' : 'Challenge Rules'}
-          </h2>
-          <span className="text-xs font-mono text-neutral-500">
-            {isRu ? '3 требования' : '3 rules'}
-          </span>
+      {/* Challenge List Rules & Rejection Reasons */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div
+          className="lg:col-span-8 border border-white/12 bg-[#0c0c0c] flex flex-col"
+          aria-label={isRu ? 'Правила челлендж листа' : 'Challenge list rules'}
+        >
+          <div className="px-6 py-3.5 border-b border-white/10 flex items-center justify-between gap-4">
+            <h2 className="font-display text-sm font-semibold tracking-tight text-[#f5f5f5]">
+              {isRu ? 'Правила челленджей' : 'Challenge Rules'}
+            </h2>
+            <span className="text-xs font-mono text-neutral-500">
+              {isRu ? '3 требования' : '3 rules'}
+            </span>
+          </div>
+          <div className="flex-1 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/10">
+            <div className="p-5 sm:p-6 space-y-2">
+              <div className="font-mono text-xs text-neutral-500 tabular-nums">
+                01.
+              </div>
+              <h3 className="text-sm font-semibold text-[#f5f5f5]">
+                {isRu ? 'Не длиннее 8 секунд' : 'Max 8 seconds'}
+              </h3>
+              <p className="text-xs sm:text-[13px] text-neutral-400 leading-relaxed">
+                {isRu
+                  ? 'Уровень не должен превышать длину 8-ми секунд.'
+                  : 'A challenge level must not exceed 8 seconds in length.'}
+              </p>
+            </div>
+            <div className="p-5 sm:p-6 space-y-2">
+              <div className="font-mono text-xs text-neutral-500 tabular-nums">
+                02.
+              </div>
+              <h3 className="text-sm font-semibold text-[#f5f5f5]">
+                {isRu ? 'Допуск для End Art' : 'End Art exception'}
+              </h3>
+              <p className="text-xs sm:text-[13px] text-neutral-400 leading-relaxed">
+                {isRu
+                  ? 'Уровень может превышать 8 секунд при условии, что после 8-ми секунд идёт end art.'
+                  : 'A level may exceed 8 seconds only if end art follows after the 8-second mark.'}
+              </p>
+            </div>
+            <div className="p-5 sm:p-6 space-y-2">
+              <div className="font-mono text-xs text-neutral-500 tabular-nums">
+                03.
+              </div>
+              <h3 className="text-sm font-semibold text-[#f5f5f5]">
+                {isRu ? 'Без смертей в End Art' : 'No kills in End Art'}
+              </h3>
+              <p className="text-xs sm:text-[13px] text-neutral-400 leading-relaxed">
+                {isRu
+                  ? 'Запрещается любое убийство игрока в end art.'
+                  : 'Any player kill inside the end art section is strictly forbidden.'}
+              </p>
+            </div>
+          </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/10">
-          <div className="p-5 sm:p-6 space-y-2">
-            <div className="font-mono text-xs text-neutral-500 tabular-nums">
-              01.
-            </div>
-            <h3 className="text-sm font-semibold text-[#f5f5f5]">
-              {isRu ? 'Не длиннее 8 секунд' : 'Max 8 seconds'}
-            </h3>
-            <p className="text-xs sm:text-[13px] text-neutral-400 leading-relaxed">
+
+        <div
+          className="lg:col-span-4 border border-white/12 bg-[#0c0c0c] flex flex-col"
+          aria-label={
+            isRu
+              ? 'Почему уровень не могут принять в лист'
+              : 'Why a level may not be accepted'
+          }
+        >
+          <div className="px-6 py-3.5 border-b border-white/10 flex items-center justify-between gap-4">
+            <h2 className="font-display text-sm font-semibold tracking-tight text-[#f5f5f5]">
               {isRu
-                ? 'Уровень не должен превышать длину 8-ми секунд.'
-                : 'A challenge level must not exceed 8 seconds in length.'}
-            </p>
+                ? 'Почему уровень не могут принять в лист?'
+                : 'Why can a level be rejected?'}
+            </h2>
           </div>
-          <div className="p-5 sm:p-6 space-y-2">
+          <div className="flex-1 p-5 sm:p-6 space-y-2">
             <div className="font-mono text-xs text-neutral-500 tabular-nums">
-              02.
+              2.5
             </div>
             <h3 className="text-sm font-semibold text-[#f5f5f5]">
-              {isRu ? 'Допуск для End Art' : 'End Art exception'}
+              {isRu ? 'Нехватка пруфов' : 'Insufficient proof'}
             </h3>
             <p className="text-xs sm:text-[13px] text-neutral-400 leading-relaxed">
               {isRu
-                ? 'Уровень может превышать 8 секунд при условии, что после 8-ми секунд идёт end art.'
-                : 'A level may exceed 8 seconds only if end art follows after the 8-second mark.'}
-            </p>
-          </div>
-          <div className="p-5 sm:p-6 space-y-2">
-            <div className="font-mono text-xs text-neutral-500 tabular-nums">
-              03.
-            </div>
-            <h3 className="text-sm font-semibold text-[#f5f5f5]">
-              {isRu ? 'Без смертей в End Art' : 'No kills in End Art'}
-            </h3>
-            <p className="text-xs sm:text-[13px] text-neutral-400 leading-relaxed">
-              {isRu
-                ? 'Запрещается любое убийство игрока в end art.'
-                : 'Any player kill inside the end art section is strictly forbidden.'}
+                ? 'Нету чит-индикатора, кликов, CPS.'
+                : 'Missing cheat indicator, clicks, or CPS.'}
             </p>
           </div>
         </div>
